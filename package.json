@@ -14,5 +14,9 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "allowScripts": {
+    "workerd@1.20261207.1": true,
+    "esbuild@0.25.12": true
+  }
 }
