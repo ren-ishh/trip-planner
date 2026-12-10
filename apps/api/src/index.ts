@@ -70,8 +70,28 @@ export const errorBody = (code: string, message: string) =>
 
 const app = new Hono()
 const placesApp = new Hono<{ Bindings: Bindings }>()
+const requestCounts = new Map<string, { count: number; resetAt: number }>()
+const RATE_LIMIT = 60
+const RATE_WINDOW_MS = 60_000
 
 app.use('*', cors({ origin: '*', allowMethods: ['GET', 'OPTIONS'] }))
+app.use('*', async (c, next) => {
+  const forwardedFor = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')
+  const client = forwardedFor?.split(',')[0]?.trim() || 'unknown'
+  const now = Date.now()
+  let window = requestCounts.get(client)
+
+  if (!window || now >= window.resetAt) {
+    window = { count: 0, resetAt: now + RATE_WINDOW_MS }
+    requestCounts.set(client, window)
+  }
+
+  window.count += 1
+  if (window.count > RATE_LIMIT) {
+    return c.json(errorBody('RATE_LIMITED', 'Too many requests'), 429)
+  }
+  await next()
+})
 
 app.onError((_error, c) => c.json(errorBody('INTERNAL_ERROR', 'Internal server error'), 500))
 app.notFound((c) => c.json(errorBody('NOT_FOUND', 'Route not found'), 404))
