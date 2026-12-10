@@ -8,6 +8,7 @@
     "typecheck": "cf workers types && tsc"
   },
   "dependencies": {
+    "@trip/shared": "*",
     "hono": "^5.0.0"
   },
   "devDependencies": {
