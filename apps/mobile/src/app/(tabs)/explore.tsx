@@ -1,3 +1,5 @@
+import { haversineKm } from '@trip/optimizer';
+import type { LatLng } from '@trip/shared';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
@@ -11,7 +13,15 @@ import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export default function TabTwoScreen() {
+// Hard-coded points, only to prove the workspace packages resolve in the app
+// bundle: haversineKm comes from @trip/optimizer and LatLng from @trip/shared.
+const DISTANCE_CHECK: { label: string; from: LatLng; to: LatLng } = {
+  label: 'Marina Bay → Gardens by the Bay',
+  from: { lat: 1.2834, lng: 103.8607 },
+  to: { lat: 1.2816, lng: 103.8636 },
+};
+
+export default function ExploreScreen() {
   const safeAreaInsets = useSafeAreaInsets();
   const insets = {
     ...safeAreaInsets,
@@ -56,6 +66,21 @@ export default function TabTwoScreen() {
               </ThemedView>
             </Pressable>
           </ExternalLink>
+        </ThemedView>
+
+        <ThemedView style={styles.sectionWrapper}>
+          <ThemedView type="backgroundElement" style={styles.workspaceCard}>
+            <ThemedText type="smallBold">Workspace packages</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {DISTANCE_CHECK.label}
+            </ThemedText>
+            <ThemedText type="small">
+              {haversineKm(DISTANCE_CHECK.from, DISTANCE_CHECK.to).toFixed(2)} km straight line
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Distance computed on device by @trip/optimizer, coordinates typed by @trip/shared.
+            </ThemedText>
+          </ThemedView>
         </ThemedView>
 
         <ThemedView style={styles.sectionsWrapper}>
@@ -162,6 +187,15 @@ const styles = StyleSheet.create({
     gap: Spacing.five,
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.three,
+  },
+  sectionWrapper: {
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
+  },
+  workspaceCard: {
+    borderRadius: Spacing.three,
+    padding: Spacing.three,
+    gap: Spacing.one,
   },
   collapsibleContent: {
     alignItems: 'center',
