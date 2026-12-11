@@ -43,8 +43,8 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.background },
           }}>
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="places" options={{ headerShown: true, title: 'Find places' }} />
-          <Stack.Screen name="timeline" options={{ headerShown: true, title: 'Timeline' }} />
+          <Stack.Screen name="trip/new" options={{ headerShown: true, title: 'New trip' }} />
+          <Stack.Screen name="trip/[id]" options={{ headerShown: false }} />
         </Stack>
       </ThemeProvider>
     </QueryClientProvider>
