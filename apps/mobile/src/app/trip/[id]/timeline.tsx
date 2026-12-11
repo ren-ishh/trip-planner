@@ -109,7 +109,7 @@ export default function TimelineScreen() {
             <ActionButton
               label="Find places"
               compact
-              onPress={() => router.push('/places')}
+              onPress={() => router.push({ pathname: '/trip/[id]/places', params: { id: activeTrip.id } })}
             />
           </ThemedView>
         ) : (

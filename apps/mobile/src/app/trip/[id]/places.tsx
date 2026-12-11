@@ -1,6 +1,6 @@
 import type * as Shared from '@trip/shared';
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -201,7 +201,7 @@ export default function PlacesScreen() {
         <ThemedText type="small" style={styles.flex} themeColor="textSecondary">
           {pluralize(itinerary.length, 'place')} in trip{addingId ? ' · adding…' : ''}
         </ThemedText>
-        <ActionButton label="Open timeline" compact onPress={() => router.push('/timeline')} />
+        <ActionButton label="Open timeline" compact onPress={() => router.push({ pathname: '/trip/[id]/timeline', params: { id: activeTrip.id } })} />
       </View>
     </ThemedView>
   );

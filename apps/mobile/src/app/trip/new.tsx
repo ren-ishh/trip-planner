@@ -10,11 +10,17 @@ import { useTripStore } from '@/store/tripStore';
 export default function NewTripScreen() {
   const status = useTripStore((state) => state.status);
   const trips = useTripStore((state) => state.trips);
-  const createTrip = useTripStore((state) => state.createTrip);
+
+  const navigateToTrip = () => {
+    const trip = useTripStore.getState().activeTrip;
+    if (trip) {
+      router.push({ pathname: '/trip/[id]/places', params: { id: trip.id } });
+    }
+  };
 
   return (
     <ThemedView style={styles.screen}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <SafeAreaView style={styles.safeArea}>
         <ThemedView style={styles.container}>
           <ThemedText type="small" themeColor="textSecondary" style={styles.headerSub}>
             Guest mode · works offline
@@ -31,7 +37,7 @@ export default function NewTripScreen() {
             </ThemedView>
           ) : null}
           <TripSetupForm
-            onCreated={(tripId) => router.push(`/trip/${tripId}`)}
+            onCreated={navigateToTrip}
             onCancel={trips.length > 0 ? () => router.back() : undefined}
           />
         </ThemedView>

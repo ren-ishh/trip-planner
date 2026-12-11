@@ -1,12 +1,10 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionButton } from '@/components/ActionButton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { TripSetupForm } from '@/components/TripSetupForm';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTripStore } from '@/store/tripStore';
 import { dayCount, formatDateRange, pluralize } from '@/utils/dateHelpers';
@@ -28,8 +26,6 @@ export default function PlanScreen() {
   const hydrate = useTripStore((state) => state.hydrate);
   const dismissError = useTripStore((state) => state.dismissError);
 
-  const [creating, setCreating] = useState(false);
-  const showSetup = creating || !activeTrip;
 
   const days = activeTrip ? dayCount(activeTrip.startDate, activeTrip.endDate) : 0;
   const visited = itinerary.filter((item) => item.visited).length;
@@ -61,7 +57,7 @@ export default function PlanScreen() {
               </ThemedView>
             ) : null}
 
-            {showSetup && status !== 'loading' && status !== 'idle' ? (
+            {!activeTrip && status !== 'loading' && status !== 'idle' ? (
               <>
                 <View style={styles.header}>
                   <ThemedText type="small" themeColor="textSecondary">
@@ -69,16 +65,11 @@ export default function PlanScreen() {
                   </ThemedText>
                   <ThemedText type="subtitle">Plan a trip</ThemedText>
                 </View>
-                <TripSetupForm
-                  onCreated={() => setCreating(false)}
-                  onCancel={
-                    creating && trips.length > 0 ? () => setCreating(false) : undefined
-                  }
-                />
+                <ActionButton label="New trip" onPress={() => router.push('/trip/new')} />
               </>
             ) : null}
 
-            {activeTrip && !showSetup ? (
+            {activeTrip ? (
               <>
                 <View style={styles.header}>
                   <ThemedText type="small" themeColor="textSecondary">
@@ -179,12 +170,12 @@ export default function PlanScreen() {
                 <View style={styles.actions}>
                   <ActionButton
                     label="Find places"
-                    onPress={() => router.push('/places')}
+                    onPress={() => router.push({ pathname: '/trip/[id]/places', params: { id: activeTrip.id } })}
                   />
                   <ActionButton
                     label={`Timeline · ${pluralize(itinerary.length, 'place')}`}
                     variant="secondary"
-                    onPress={() => router.push('/timeline')}
+                    onPress={() => router.push({ pathname: '/trip/[id]/timeline', params: { id: activeTrip.id } })}
                   />
                 </View>
 
@@ -212,7 +203,7 @@ export default function PlanScreen() {
                                 label="Open"
                                 variant="secondary"
                                 compact
-                                onPress={() => void selectTrip(trip.id)}
+                                onPress={() => { void selectTrip(trip.id); router.push({ pathname: '/trip/[id]/places', params: { id: trip.id } }); }}
                               />
                             ) : null}
                           </ThemedView>
@@ -223,9 +214,9 @@ export default function PlanScreen() {
                 ) : null}
 
                 <ActionButton
-                  label="Start a new trip"
+                  label="New trip"
                   variant="secondary"
-                  onPress={() => setCreating(true)}
+                  onPress={() => router.push('/trip/new')}
                 />
 
                 <ActionButton
@@ -241,7 +232,6 @@ export default function PlanScreen() {
                           text: 'Delete',
                           style: 'destructive',
                           onPress: () => {
-                            setCreating(false);
                             void deleteTrip(activeTrip.id);
                           },
                         },
