@@ -1,0 +1,217 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Trips — Wayfinder</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'canvas': '#FAF8F5',
+        'on-canvas': '#161514',
+        'surface': '#FFFFFF',
+        'on-surface': '#161514',
+        'on-surface-muted': '#6E6A63',
+        'border-subtle': '#EBE7DF',
+        'primary': '#161514',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#2C2A28',
+        'accent': '#D4623F',
+        'accent-text': '#A94425',
+        'success': '#2E6F5E',
+        'success-tint': '#EDF5F2',
+        'on-success-tint': '#2E6F5E',
+        'draft-tint': '#F3F0EA',
+        'on-draft-tint': '#6E6A63',
+        'sand': '#F3EFE8',
+        'stone-track': '#EFECE6',
+        'timeline-line': '#DDD7CC',
+        'alert-tint': '#FBF4EB',
+        'alert-border': '#EFE0CC',
+        'outline': '#6E6A63',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.6px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-canvas text-on-canvas font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-canvas flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-canvas px-page-margin pt-gutter-xl pb-gutter-lg flex items-center justify-between gap-gutter-md">
+      <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-on-surface">My Trips</h1>
+
+      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-full bg-success-tint text-on-success-tint">
+        <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" aria-hidden="true" class="inline-block w-2 h-2 rounded-full bg-success"></span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Offline ready</span>
+      </span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin pb-gutter-xl flex flex-col gap-gutter-lg">
+
+      <!-- Featured Hero Trip Card -->
+      <a href="#trip-jaipur-udaipur" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-border-subtle rounded-lg overflow-hidden flex flex-col hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change">
+        <!-- Top Half: Editorial Photograph with Floating Status & Offline Icon -->
+        <div class="relative p-gutter-sm pb-0">
+          <div class="relative rounded-md overflow-hidden">
+            <img src="images/image_1.png" alt="Sunlit sandstone courtyard and arches in Jaipur and Udaipur" class="w-full h-52 object-cover block">
+            <div class="absolute top-gutter-md left-gutter-md right-gutter-md flex items-center justify-between gap-gutter-sm">
+              <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface/95 backdrop-blur-md text-on-success-tint">
+                <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">Confirmed</span>
+              </span>
+
+              <span class="w-8 h-8 rounded-full bg-surface/85 backdrop-blur-md inline-flex items-center justify-center text-success" title="Saved for offline use" aria-label="Saved for offline use">
+                <span class="material-symbols-outlined text-body-lg" aria-hidden="true">download_done</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Half: Clean Editorial Typography -->
+        <div class="p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">
+              Jaipur &amp; Udaipur
+            </h2>
+            <p class="font-body text-body-md text-on-surface-muted tabular-nums" data-design-text-token="body-md">
+              Dec 20 – 24 · 4 nights · 2 Adults, 1 Senior
+            </p>
+          </div>
+
+          <!-- Clean Route Line -->
+          <div class="flex items-center gap-gutter-sm text-on-surface">
+            <span class="material-symbols-outlined text-body-lg text-accent shrink-0" aria-hidden="true">location_on</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">Delhi → Jaipur → Udaipur</span>
+          </div>
+
+          <!-- Quiet Bottom Metadata Row -->
+          <footer class="pt-gutter-md border-t border-border-subtle flex items-center justify-between gap-gutter-sm">
+            <span class="font-label text-label-sm text-on-surface-muted tabular-nums" data-design-text-token="label-sm">12 places · 2h 15m saved</span>
+            <span class="material-symbols-outlined text-body-lg text-on-surface-muted" aria-hidden="true">arrow_forward</span>
+          </footer>
+        </div>
+      </a>
+
+      <!-- Second Compact Trip Card -->
+      <a href="#trip-coorg-weekend" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-border-subtle rounded-lg p-gutter-md flex items-center gap-gutter-md hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change">
+        <img src="images/image_2.png" alt="Misty green coffee estate hills in Coorg" class="w-16 h-16 rounded-md object-cover shrink-0">
+
+        <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-label-lg text-on-surface" data-design-text-token="label-lg">
+            Coorg Weekend Drive
+          </h2>
+          <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">
+            Jan 10 – 12 · Draft
+          </p>
+          <p class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">
+            Bengaluru → Mysuru → Coorg
+          </p>
+        </div>
+
+        <span class="material-symbols-outlined text-body-lg text-on-surface-muted shrink-0" aria-hidden="true">chevron_right</span>
+      </a>
+
+    </main>
+
+    <!-- Floating Minimal Pill CTA above Navigation Bar -->
+    <div class="sticky bottom-16 z-20 px-page-margin pb-gutter-lg flex justify-center pointer-events-none">
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="pointer-events-auto inline-flex items-center justify-center gap-gutter-sm py-4 px-gutter-xl rounded-full bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+        <span class="font-headline text-label-lg" data-design-text-token="label-lg">+ New Trip</span>
+      </button>
+    </div>
+
+    <!-- Minimal Bottom Tab Bar -->
+    <nav aria-label="Primary navigation" data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" class="sticky bottom-0 z-20 bg-surface border-t border-border-subtle px-page-margin py-gutter-xs">
+      <div role="tablist" aria-label="App sections" class="grid grid-cols-3">
+        <button role="tab" id="tab-trips" aria-selected="true" tabindex="0" type="button" class="min-h-12 py-gutter-xs flex flex-col items-center justify-center gap-gutter-xs text-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">luggage</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Trips</span>
+        </button>
+
+        <button role="tab" id="tab-explore" aria-selected="false" tabindex="-1" type="button" class="min-h-12 py-gutter-xs flex flex-col items-center justify-center gap-gutter-xs text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">explore</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Explore</span>
+        </button>
+
+        <button role="tab" id="tab-saved" aria-selected="false" tabindex="-1" type="button" class="min-h-12 py-gutter-xs flex flex-col items-center justify-center gap-gutter-xs text-on-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">bookmark</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Saved</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+
+
+</body></html>
