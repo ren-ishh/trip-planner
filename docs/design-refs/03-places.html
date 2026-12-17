@@ -1,0 +1,331 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Places to Visit — Wayfinder</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'canvas': '#FAF8F5',
+        'on-canvas': '#161514',
+        'surface': '#FFFFFF',
+        'on-surface': '#161514',
+        'on-surface-muted': '#6E6A63',
+        'border-subtle': '#EBE7DF',
+        'primary': '#161514',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#2C2A28',
+        'accent': '#D4623F',
+        'accent-text': '#A94425',
+        'success': '#2E6F5E',
+        'success-tint': '#EDF5F2',
+        'on-success-tint': '#2E6F5E',
+        'draft-tint': '#F3F0EA',
+        'on-draft-tint': '#6E6A63',
+        'sand': '#F3EFE8',
+        'stone-track': '#EFECE6',
+        'timeline-line': '#DDD7CC',
+        'alert-tint': '#FBF4EB',
+        'alert-border': '#EFE0CC',
+        'outline': '#6E6A63',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.6px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-canvas text-on-canvas font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-canvas flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Clean Header -->
+    <header class="sticky top-0 z-20 bg-canvas/95 backdrop-blur-md px-page-margin pt-gutter-md pb-gutter-sm flex flex-col gap-gutter-md">
+      <div class="flex items-center gap-gutter-md">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to Plan a Trip" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface border border-border-subtle text-on-surface hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        </button>
+
+        <div class="flex-1 min-w-0 flex flex-col">
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="title-md" class="font-headline text-title-md text-on-surface">Jaipur &amp; Udaipur</h1>
+          <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">
+            Dec 20 – 24 · Offline saved
+          </p>
+        </div>
+      </div>
+
+      <!-- Minimal Segmented Control Bar -->
+      <div role="tablist" aria-label="Trip views" class="bg-stone-track rounded-full p-gutter-xs grid grid-cols-3 gap-gutter-xs">
+        <button role="tab" aria-selected="true" data-view-tab="places" type="button" class="min-h-12 rounded-full bg-surface text-on-surface font-headline text-label-md flex items-center justify-center transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Places</span>
+        </button>
+        <button role="tab" aria-selected="false" data-view-tab="timeline" type="button" class="min-h-12 rounded-full text-on-surface-muted hover:text-on-surface font-headline text-label-md flex items-center justify-center transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Timeline</span>
+        </button>
+        <button role="tab" aria-selected="false" data-view-tab="map" type="button" class="min-h-12 rounded-full text-on-surface-muted hover:text-on-surface font-headline text-label-md flex items-center justify-center transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Map</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin pt-gutter-sm pb-section flex flex-col gap-gutter-md">
+
+      <!-- Clean Rounded Search Bar -->
+      <div class="bg-surface border border-border-subtle rounded-full min-h-12 px-gutter-lg flex items-center gap-gutter-sm focus-within:border-primary transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md text-on-surface-muted shrink-0" aria-hidden="true">search</span>
+        <input type="search" aria-label="Search places" placeholder="Search forts, cafes, lakes..." class="w-full bg-transparent border-0 p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:ring-0">
+      </div>
+
+      <!-- Horizontal Minimal Filter Chips -->
+      <div class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar py-gutter-xs" role="group" aria-label="Filter places">
+        <button type="button" data-filter-chip="all" aria-pressed="true" class="min-h-12 px-gutter-lg rounded-full bg-primary text-on-primary font-label text-label-md whitespace-nowrap shrink-0 transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">All</span>
+        </button>
+        <button type="button" data-filter-chip="jaipur" aria-pressed="false" class="min-h-12 px-gutter-lg rounded-full bg-surface border border-border-subtle text-on-surface hover:border-primary font-label text-label-md whitespace-nowrap shrink-0 transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Jaipur</span>
+        </button>
+        <button type="button" data-filter-chip="udaipur" aria-pressed="false" class="min-h-12 px-gutter-lg rounded-full bg-surface border border-border-subtle text-on-surface hover:border-primary font-label text-label-md whitespace-nowrap shrink-0 transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Udaipur</span>
+        </button>
+        <button type="button" data-filter-chip="top-rated" aria-pressed="false" class="min-h-12 px-gutter-lg rounded-full bg-surface border border-border-subtle text-on-surface hover:border-primary font-label text-label-md whitespace-nowrap shrink-0 transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Top Rated</span>
+        </button>
+        <button type="button" data-filter-chip="food" aria-pressed="false" class="min-h-12 px-gutter-lg rounded-full bg-surface border border-border-subtle text-on-surface hover:border-primary font-label text-label-md whitespace-nowrap shrink-0 transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Food</span>
+        </button>
+        <button type="button" data-filter-chip="heritage" aria-pressed="false" class="min-h-12 px-gutter-lg rounded-full bg-surface border border-border-subtle text-on-surface hover:border-primary font-label text-label-md whitespace-nowrap shrink-0 transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Heritage</span>
+        </button>
+      </div>
+
+      <!-- Editorial Place Cards -->
+      <section aria-label="Recommended places" class="flex flex-col gap-gutter-md">
+
+        <!-- Place 1: Amber Fort (Selected) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border-subtle rounded-lg p-gutter-md flex items-center gap-gutter-md">
+          <img src="images/image_1.png" alt="Amber Fort sandstone ramparts in morning light" class="w-20 h-20 rounded-md object-cover shrink-0">
+
+          <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-label-lg text-on-surface" data-design-text-token="label-lg">Amber Fort</h2>
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span class="font-label text-label-sm text-accent" aria-hidden="true">★</span>
+              <span class="font-label text-label-sm text-on-surface tabular-nums" data-design-text-token="label-sm">4.6</span>
+              <span class="font-label text-label-sm text-on-surface-muted tabular-nums" data-design-text-token="label-sm">(24k)</span>
+              <span class="font-label text-label-sm text-on-surface-muted" aria-hidden="true">·</span>
+              <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Heritage</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">
+              Open 8:00 AM – 5:30 PM
+            </p>
+          </div>
+
+          <button type="button" data-place-toggle aria-pressed="true" aria-label="Remove Amber Fort from trip" class="w-12 h-12 rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+          </button>
+        </article>
+
+        <!-- Place 2: Hawa Mahal (Selected) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border-subtle rounded-lg p-gutter-md flex items-center gap-gutter-md">
+          <img src="images/image_2.png" alt="Hawa Mahal sandstone facade in Jaipur" class="w-20 h-20 rounded-md object-cover shrink-0">
+
+          <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-label-lg text-on-surface" data-design-text-token="label-lg">Hawa Mahal</h2>
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span class="font-label text-label-sm text-accent" aria-hidden="true">★</span>
+              <span class="font-label text-label-sm text-on-surface tabular-nums" data-design-text-token="label-sm">4.7</span>
+              <span class="font-label text-label-sm text-on-surface-muted tabular-nums" data-design-text-token="label-sm">(38k)</span>
+              <span class="font-label text-label-sm text-on-surface-muted" aria-hidden="true">·</span>
+              <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Heritage</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">
+              Open 9:00 AM – 5:00 PM
+            </p>
+          </div>
+
+          <button type="button" data-place-toggle aria-pressed="true" aria-label="Remove Hawa Mahal from trip" class="w-12 h-12 rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+          </button>
+        </article>
+
+        <!-- Place 3: City Palace (Selected) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border-subtle rounded-lg p-gutter-md flex items-center gap-gutter-md">
+          <img src="images/image_3.png" alt="City Palace Jaipur courtyard and archway" class="w-20 h-20 rounded-md object-cover shrink-0">
+
+          <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-label-lg text-on-surface" data-design-text-token="label-lg">City Palace</h2>
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span class="font-label text-label-sm text-accent" aria-hidden="true">★</span>
+              <span class="font-label text-label-sm text-on-surface tabular-nums" data-design-text-token="label-sm">4.5</span>
+              <span class="font-label text-label-sm text-on-surface-muted tabular-nums" data-design-text-token="label-sm">(19k)</span>
+              <span class="font-label text-label-sm text-on-surface-muted" aria-hidden="true">·</span>
+              <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Heritage</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">
+              Open 9:30 AM – 5:00 PM
+            </p>
+          </div>
+
+          <button type="button" data-place-toggle aria-pressed="true" aria-label="Remove City Palace from trip" class="w-12 h-12 rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span>
+          </button>
+        </article>
+
+        <!-- Place 4: Nahargarh Fort (Unselected) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border-subtle rounded-lg p-gutter-md flex items-center gap-gutter-md">
+          <img src="images/image_4.png" alt="Nahargarh Fort overlooking Jaipur hills" class="w-20 h-20 rounded-md object-cover shrink-0">
+
+          <div class="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-label-lg text-on-surface" data-design-text-token="label-lg">Nahargarh Fort</h2>
+            <div class="flex items-center gap-gutter-xs flex-wrap">
+              <span class="font-label text-label-sm text-accent" aria-hidden="true">★</span>
+              <span class="font-label text-label-sm text-on-surface tabular-nums" data-design-text-token="label-sm">4.6</span>
+              <span class="font-label text-label-sm text-on-surface-muted tabular-nums" data-design-text-token="label-sm">(15k)</span>
+              <span class="font-label text-label-sm text-on-surface-muted" aria-hidden="true">·</span>
+              <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">Heritage</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">
+              Open 10:00 AM – 5:30 PM
+            </p>
+          </div>
+
+          <button type="button" data-place-toggle aria-pressed="false" aria-label="Add Nahargarh Fort to trip" class="w-12 h-12 rounded-full bg-surface border border-border-subtle text-on-surface hover:border-primary inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+          </button>
+        </article>
+
+      </section>
+
+    </main>
+
+    <!-- Floating Bottom Ink Dock -->
+    <div class="sticky bottom-4 z-20 px-page-margin pb-gutter-lg pointer-events-none">
+      <div class="pointer-events-auto rounded-full bg-primary text-on-primary p-gutter-sm pl-gutter-xl flex items-center justify-between gap-gutter-md">
+        <span id="selected-count-label" class="font-label text-label-md text-on-primary tabular-nums" data-design-text-token="label-md">
+          8 places selected
+        </span>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="min-h-12 px-gutter-lg rounded-full bg-surface text-on-surface hover:bg-canvas font-headline text-label-md inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md">Auto-Optimize</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      let totalSelected = 8;
+      const countEl = document.getElementById('selected-count-label');
+
+      document.querySelectorAll('[data-place-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const isSelected = btn.getAttribute('aria-pressed') === 'true';
+          const next = !isSelected;
+          btn.setAttribute('aria-pressed', String(next));
+          btn.classList.toggle('bg-primary', next);
+          btn.classList.toggle('text-on-primary', next);
+          btn.classList.toggle('bg-surface', !next);
+          btn.classList.toggle('border', !next);
+          btn.classList.toggle('border-border-subtle', !next);
+          btn.classList.toggle('text-on-surface', !next);
+
+          const icon = btn.querySelector('.material-symbols-outlined');
+          if (icon) icon.textContent = next ? 'check' : 'add';
+
+          totalSelected += next ? 1 : -1;
+          if (countEl) {
+            countEl.textContent = totalSelected + ' places selected';
+          }
+        });
+      });
+
+      const chips = document.querySelectorAll('[data-filter-chip]');
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          chips.forEach((other) => {
+            const active = other === chip;
+            other.setAttribute('aria-pressed', String(active));
+            other.classList.toggle('bg-primary', active);
+            other.classList.toggle('text-on-primary', active);
+            other.classList.toggle('bg-surface', !active);
+            other.classList.toggle('border', !active);
+            other.classList.toggle('border-border-subtle', !active);
+            other.classList.toggle('text-on-surface', !active);
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
