@@ -9,7 +9,7 @@ const feature = z.object({
 })
 const response = z.object({ features: z.array(z.object({ properties: z.unknown() })) })
 type Point = { lat: number; lng: number }
-const categories = 'tourism,entertainment.museum,leisure.park,natural.beach'
+const categories = 'tourism.sights,entertainment.museum,tourism.attraction'
 const pending = new Map<string, Promise<Place[]>>()
 
 export class OsmProvider implements PlacesProvider {
@@ -51,9 +51,9 @@ export class OsmProvider implements PlacesProvider {
 
   private async fetchPlaces(center: string, term: string) {
     const params = new URLSearchParams({
-      categories: term ? categories + ',catering,commercial,religion' : categories,
+      categories: term ? categories + ',catering,commercial,religion,leisure.park' : categories,
       filter: 'circle:' + center + ',20000', bias: 'proximity:' + center,
-      lang: 'en', limit: '20', apiKey: this.key,
+      lang: 'en', limit: term ? '20' : '40', apiKey: this.key,
     })
     if (term) params.set('name', term)
     const res = await fetch('https://api.geoapify.com/v2/places?' + params, {
@@ -66,7 +66,7 @@ export class OsmProvider implements PlacesProvider {
       const parsed = feature.safeParse(item.properties)
       if (!parsed.success) continue
       const p = parsed.data
-      const category = p.categories.filter(c => !c.startsWith('conditions') && !c.startsWith('access')).sort((a,b) => b.length - a.length)[0]
+      const category = p.categories.filter(c => /^(tourism|entertainment|catering|commercial|religion|leisure)/.test(c)).sort((a,b) => b.length - a.length)[0]
       const id = 'osm:' + p.place_id
       unique.set(id, Place.parse({
         id, name: p.name, location: { lat: p.lat, lng: p.lon }, source: 'osm',
@@ -76,6 +76,8 @@ export class OsmProvider implements PlacesProvider {
       }))
     }
     if (features.length && !unique.size) throw new Error('No usable place data')
-    return [...unique.values()]
+    const priority = (p: Place) => (term && p.name.toLowerCase() === term ? 10 : 0) +
+      (/palace|castle|museum|fort|historic|tower/.test(p.category ?? '') ? 2 : 0)
+    return [...unique.values()].sort((a,b) => priority(b) - priority(a)).slice(0,20)
   }
 }

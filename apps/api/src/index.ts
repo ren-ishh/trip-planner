@@ -1,3 +1,4 @@
+import { cloud } from './backups'
 import { ApiError, Place, PlacesResponse } from '@trip/shared'
 import { OsmProvider } from './osm'
 import { Hono } from 'hono'
@@ -76,7 +77,7 @@ const requestCounts = new Map<string, { count: number; resetAt: number }>()
 const RATE_LIMIT = 60
 const RATE_WINDOW_MS = 60_000
 
-app.use('*', cors({ origin: '*', allowMethods: ['GET', 'OPTIONS'] }))
+app.use('*', cors({ origin: '*', allowMethods: ['GET', 'PUT', 'DELETE', 'POST', 'OPTIONS'] }))
 app.use('*', async (c, next) => {
   const forwardedFor = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')
   const client = forwardedFor?.split(',')[0]?.trim() || 'unknown'
@@ -122,6 +123,7 @@ for (const path of ['/places/search', '/places/top']) {
   })
 }
 
+app.route('/cloud', cloud)
 app.route('/', placesApp)
 
 export default app

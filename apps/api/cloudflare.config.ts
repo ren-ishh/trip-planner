@@ -14,6 +14,8 @@ export default defineConfig({
       // MY_BUCKET: bindings.r2(),
       PLACES_PROVIDER: bindings.text('osm'),
       GEOAPIFY_KEY: bindings.secret(),
+      SUPABASE_KEY: bindings.secret(),
+      SUPABASE_URL: bindings.text('https://pplkhpkhlixeddrshnpz.supabase.co'),
     }
   }
 })
