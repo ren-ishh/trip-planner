@@ -1,15 +1,13 @@
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 
-import { getMeta, setMeta } from '@/storage/sqlite';
+import { getMeta, setMeta } from '../storage/sqlite';
 
 /**
  * Guest-first identity: a random UUID created on first launch and kept on the
- * device. No account, no network call. Milestone 3 will link this to a real
- * auth provider.
+ * device. The local library remains separate from the cloud session.
  *
- * SecureStore keeps the id private on native; the local SQLite row is the
- * fallback when the keychain/keystore is unavailable.
+ * The SQLite owner follows the local library. SecureStore is a recovery copy.
  */
 const SECURE_STORE_KEY = 'trip-planner.owner-id';
 const META_KEY = 'ownerId';
@@ -26,7 +24,7 @@ async function readStoredOwnerId(): Promise<string | null> {
   } catch (error) {
     console.warn('[identity] SecureStore unavailable, falling back to SQLite.', error);
   }
-  return getMeta(META_KEY);
+  return null;
 }
 
 async function writeStoredOwnerId(ownerId: string): Promise<void> {
@@ -58,9 +56,12 @@ export async function getCurrentUserId(): Promise<string> {
 }
 
 async function resolveOwnerId(): Promise<string> {
-  const existing = await readStoredOwnerId();
+  // A restored database can outlive the secure key, or vice versa.
+  // Prefer the identity attached to the library on this device.
+  const local = await getMeta(META_KEY);
+  const existing = local ?? (await readStoredOwnerId());
   if (existing) {
-    if ((await getMeta(META_KEY)) !== existing) await setMeta(META_KEY, existing);
+    if (!local) await setMeta(META_KEY, existing);
     cachedOwnerId = existing;
     return existing;
   }

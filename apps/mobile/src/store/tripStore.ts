@@ -1,9 +1,9 @@
 import { Trip } from '@trip/shared';
 import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
-import { getCurrentUserId } from '@/services/identity';
-import * as db from '@/storage/sqlite';
-import { diffDays } from '@/utils/dateHelpers';
+import { getCurrentUserId } from '../services/identity';
+import * as db from '../storage/sqlite';
+import { diffDays } from '../utils/dateHelpers';
 import { optimizePlan, parsePlace, type Plan, type Stop } from './plan';
 
 type State = {
@@ -15,6 +15,8 @@ type State = {
   save: (trip: Omit<Trip, 'ownerId' | 'updatedAt'>) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   select: (id: string, destinationId: string, place: Stop) => Promise<boolean>;
+  setVisitLength: (id: string, itemId: string, minutes: number) => Promise<boolean>;
+  setStatus: (id: string, status: Trip['status']) => Promise<boolean>;
   toggle: (id: string, itemId: string) => Promise<boolean>;
   optimize: (id: string) => Promise<boolean>;
   restoreCopy: (source: Plan) => Promise<boolean>;
@@ -140,6 +142,16 @@ export const useTripStore = create<State>((set, get) => {
             ];
         const next = { ...plan, items, summary: null };
         return plan.summary && existing && items.length ? optimizePlan(next) : next;
+      }),
+    setStatus: (id, status) =>
+      change(id, (plan) => ({ ...plan, trip: { ...plan.trip, status } })),
+    setVisitLength: (id, itemId, minutes) =>
+      change(id, (plan) => {
+        if (!Number.isInteger(minutes) || minutes < 10 || minutes > 1440) throw Error();
+        const items = plan.items.map((item) => item.id === itemId
+          ? { ...item, place: { ...item.place, durationMin: minutes }, updatedAt: plan.trip.updatedAt }
+          : item);
+        return optimizePlan({ ...plan, items });
       }),
     toggle: (id, itemId) =>
       change(id, (plan) => ({

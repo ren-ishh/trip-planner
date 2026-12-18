@@ -1,10 +1,10 @@
 import * as Shared from '@trip/shared';
-import { parsePlace, summarySchema, type Plan, type Item } from '@/store/plan';
+import { parsePlace, summarySchema, type Plan, type Item } from '../store/plan';
 import * as SQLite from 'expo-sqlite';
 
 /**
  * Local, offline-first storage. Every trip / itinerary mutation is written here
- * first; the network is only used to discover places.
+ * before optional cloud backup.
  *
  * Soft deletes keep related rows available for a later sync.
  */
@@ -26,7 +26,7 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
 async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
   await db.execAsync('PRAGMA journal_mode = WAL;');
-  await db.execAsync('PRAGMA foreign_keys = ON;');
+  await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   await migrate(db);
   return db;
 }
@@ -210,6 +210,7 @@ export async function readPlans(ownerId: string) {
     const items: Item[] = [];
     for (const i of rows) {
       try {
+        if (!parsed.data.destinations.some((d) => d.id === i.destination_id)) throw Error();
         items.push({
           id: i.id,
           tripId: i.trip_id,
@@ -253,7 +254,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
       origin_lat=excluded.origin_lat, origin_lng=excluded.origin_lng, start_date=excluded.start_date,
       end_date=excluded.end_date, pace=excluded.pace, adults=excluded.adults, children=excluded.children,
       seniors=excluded.seniors, status=excluded.status, summary_json=excluded.summary_json,
-      updated_at=excluded.updated_at, dirty=1`,
+      updated_at=excluded.updated_at, deleted_at=NULL, dirty=1`,
       t.id,
       t.ownerId,
       t.title,
@@ -289,7 +290,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
           (id, trip_id, name, lat, lng, sort_order, nights, created_at, updated_at, dirty)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
           ON CONFLICT(id) DO UPDATE SET name=excluded.name, lat=excluded.lat, lng=excluded.lng,
-          sort_order=excluded.sort_order, nights=excluded.nights, updated_at=excluded.updated_at, dirty=1`,
+          sort_order=excluded.sort_order, nights=excluded.nights, updated_at=excluded.updated_at, deleted_at=NULL, dirty=1`,
           d.id,
           t.id,
           d.name,
@@ -313,7 +314,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
         ON CONFLICT(id) DO UPDATE SET destination_id=excluded.destination_id, day_index=excluded.day_index,
         position=excluded.position, place_json=excluded.place_json, visited=excluded.visited,
-        updated_at=excluded.updated_at, dirty=1`,
+        updated_at=excluded.updated_at, deleted_at=NULL, dirty=1`,
         i.id,
         t.id,
         i.destinationId,
@@ -390,9 +391,13 @@ export async function cachePlaces(queryKey: string, places: Shared.Place[]): Pro
     new Date().toISOString()
   );
 
-  // Keep the cache bounded; stale rows are never read again anyway.
+  // Bound storage even for fast, high-volume searches.
   const cutoff = new Date(Date.now() - PLACE_CACHE_RETENTION_MS).toISOString();
-  await db.runAsync('DELETE FROM place_cache WHERE cached_at < ?;', cutoff);
+  await db.runAsync(
+    `DELETE FROM place_cache WHERE cached_at < ? OR query_key IN
+      (SELECT query_key FROM place_cache ORDER BY cached_at DESC LIMIT -1 OFFSET 250)`,
+    cutoff
+  );
 }
 
 export async function getCachedPlaces(

@@ -1,6 +1,6 @@
 import { optimize, scheduleDay, haversineKm, ROAD_FACTOR } from '@trip/optimizer';
 import { ItineraryItem, Place, OptimizeResult, type Trip, type LatLng } from '@trip/shared';
-import { addDays, dayCount, weekdayIndex } from '@/utils/dateHelpers';
+import { addDays, dayCount, weekdayIndex } from '../utils/dateHelpers';
 
 // Local-only provenance never crosses the Places API boundary.
 const LocalPlace = Place.omit({ source: true });

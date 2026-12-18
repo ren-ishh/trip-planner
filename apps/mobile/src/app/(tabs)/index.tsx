@@ -1,3 +1,4 @@
+import { useCloud } from '@/services/cloud';
 import { useState } from 'react';
 import { BackupSheet } from '@/components/BackupSheet';
 import { router } from 'expo-router';
@@ -5,40 +6,20 @@ import { Alert, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionButton } from '@/components/ActionButton';
 import { cover } from '@/components/Photo';
-import { Icon, IconButton, StatusPill, Tap, Txt, ui } from '@/components/Wayfinder';
+import { Icon, IconButton, Sheet, StatusPill, Tap, Txt, ui } from '@/components/Wayfinder';
 import { useTripStore } from '@/store/tripStore';
 import type { Plan } from '@/store/plan';
 import { colors as c } from '@/theme/tokens';
 import { diffDays, formatDuration, pluralize, shortRange } from '@/utils/dateHelpers';
 
-function TripCard({ plan, hero }: { plan: Plan; hero: boolean }) {
+function TripCard({ plan, hero, options }: { plan: Plan; hero: boolean; options: () => void }) {
   const { trip, items, summary } = plan;
-  const remove = useTripStore((s) => s.remove);
   const { id, title, originName, destinations, startDate, endDate, travelers } = trip;
   const open = () =>
     router.push({
       pathname: summary ? '/trip/[id]/timeline' : '/trip/[id]/places',
       params: { id },
     });
-  const edit = () => router.push({ pathname: '/trip/new', params: { edit: id } });
-  const options = () =>
-    Alert.alert(title, undefined, [
-      { text: 'Edit trip', onPress: edit },
-      {
-        text: 'Delete trip',
-        style: 'destructive',
-        onPress: () =>
-          Alert.alert(
-            'Delete this trip?',
-            'Your saved places and itinerary for “' + title + '” will be removed.',
-            [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete', style: 'destructive', onPress: () => void remove(id) },
-            ]
-          ),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
   const status = trip.status[0].toUpperCase() + trip.status.slice(1);
   const people = [
     pluralize(travelers.adults, 'adult'),
@@ -115,7 +96,7 @@ function FirstTrip() {
         <View style={[styles.body, { padding: 22, gap: 12 }]}>
           <Txt kind="headlineLgMobile">Where to first?</Txt>
           <Txt kind="bodyLg" style={ui.muted}>
-            Choose your stops and build a day-by-day plan you can take offline.
+            Find places, build a route and plan each day of your trip.
           </Txt>
           <View style={{ marginTop: 6 }}>
             <ActionButton label="New Trip" icon="add" onPress={() => router.push('/trip/new')} />
@@ -147,7 +128,13 @@ function FirstTrip() {
 
 export default function Trips() {
   const [backup, setBackup] = useState(false);
-  const { plans, error, clear } = useTripStore();
+  const { automatic, pending, working, needsReview } = useCloud();
+  const cloudLabel = working ? 'Connecting' : needsReview ? 'Review backup'
+    : pending ? 'Backup pending' : automatic ? 'Auto backup' : 'Cloud backup';
+  const { plans, error, clear, remove, setStatus } = useTripStore();
+  const [current, setCurrent] = useState<string>();
+  const trip = plans.find((p) => p.trip.id === current)?.trip;
+  const close = () => setCurrent(undefined);
   return (
     <SafeAreaView style={ui.page} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={ui.content}>
@@ -155,8 +142,11 @@ export default function Trips() {
           <Txt kind="headlineLg" style={ui.flex}>
             My Trips
           </Txt>
-          <Tap onPress={() => setBackup(true)} style={{ paddingVertical: 12 }}>
-            <Txt kind="labelLg" style={ui.accent}>Cloud backup</Txt>
+          <Tap onPress={() => setBackup(true)} accessibilityLabel="Cloud backup" style={ui.row}>
+            <StatusPill
+              label={cloudLabel}
+              tone={pending || needsReview ? 'amber' : automatic ? 'sage' : 'stone'}
+            />
           </Tap>
         </View>
         {error && (
@@ -165,7 +155,7 @@ export default function Trips() {
           </Tap>
         )}
         {plans.length ? (
-          plans.map((plan, i) => <TripCard key={plan.trip.id} plan={plan} hero={!i} />)
+          plans.map((plan, i) => <TripCard key={plan.trip.id} plan={plan} hero={!i} options={() => setCurrent(plan.trip.id)} />)
         ) : (
           <FirstTrip />
         )}
@@ -174,6 +164,29 @@ export default function Trips() {
         <View style={styles.newTrip}>
           <ActionButton label="New Trip" icon="add" onPress={() => router.push('/trip/new')} />
         </View>
+      )}
+      {trip && (
+        <Sheet title={trip.title} close={close}>
+          <Txt kind="labelLg">Trip status</Txt>
+          <View style={ui.wrap}>
+            {(['draft', 'confirmed', 'active', 'completed'] as const).map((value) => (
+              <Tap key={value} accessibilityState={{selected: trip.status === value}}
+                onPress={() => { void setStatus(trip.id, value); close(); }}>
+                <StatusPill label={value[0].toUpperCase() + value.slice(1)}
+                  tone={trip.status === value ? 'sage' : 'stone'} />
+              </Tap>
+            ))}
+          </View>
+          <ActionButton label="Edit trip" icon="edit" onPress={() => {
+            close();
+            router.push({ pathname: '/trip/new', params: { edit: trip.id } });
+          }} />
+          <ActionButton label="Delete trip" secondary icon="delete" onPress={() =>
+            Alert.alert('Delete this trip?', 'This removes the itinerary and saved places for “' + trip.title + '”.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete', style: 'destructive', onPress: () => { close(); void remove(trip.id); } },
+            ])} />
+        </Sheet>
       )}
       {backup && <BackupSheet close={() => setBackup(false)} />}
     </SafeAreaView>

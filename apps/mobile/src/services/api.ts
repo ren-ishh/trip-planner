@@ -8,7 +8,7 @@ import type { z } from 'zod';
  * Base URL comes from EXPO_PUBLIC_API_URL (.env, gitignored). No secrets are
  * shipped in the app bundle.
  */
-const DEFAULT_API_URL = 'http://10.0.2.2:5173';
+const DEFAULT_API_URL = 'https://api.renish474.workers.dev';
 const DEFAULT_TIMEOUT_MS = 7_000;
 
 export type ApiParams = Record<string, string | number | undefined | null>;
