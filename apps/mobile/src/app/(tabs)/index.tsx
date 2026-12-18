@@ -1,3 +1,4 @@
+import { ConnectionButton } from '@/components/ConnectionButton';
 import { useCloud } from '@/services/cloud';
 import { useState } from 'react';
 import { BackupSheet } from '@/components/BackupSheet';
@@ -40,9 +41,6 @@ function TripCard({ plan, hero, options }: { plan: Plan; hero: boolean; options:
           {hero && (
             <View style={[styles.overlay, ui.row]}>
               <StatusPill tone={trip.status === 'draft' ? 'stone' : 'sage'} label={status} />
-              <View style={styles.offline}>
-                <Icon name="download_done" color={c.success} size={18} />
-              </View>
             </View>
           )}
         </View>
@@ -139,9 +137,10 @@ export default function Trips() {
     <SafeAreaView style={ui.page} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={ui.content}>
         <View style={[ui.between, { marginBottom: 6 }]}>
-          <Txt kind="headlineLg" style={ui.flex}>
-            My Trips
-          </Txt>
+          <View style={ui.flex}>
+            <Txt kind="headlineLg">My Trips</Txt>
+            <ConnectionButton />
+          </View>
           <Tap onPress={() => setBackup(true)} accessibilityLabel="Cloud backup" style={ui.row}>
             <StatusPill
               label={cloudLabel}
@@ -203,7 +202,6 @@ const styles = StyleSheet.create({
   thumb: { width: 78, height: 78, borderRadius: 12 },
   hero: { width: '100%', height: undefined, aspectRatio: 1.88 },
   overlay: { position: 'absolute', top: 16, left: 16, right: 16 },
-  offline: { backgroundColor: c.surfaceTranslucent, padding: 8, borderRadius: 22 },
   body: { padding: 20, gap: 10 },
   more: { position: 'absolute', right: 5, top: 4 },
   newTrip: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14, alignItems: 'flex-end' },

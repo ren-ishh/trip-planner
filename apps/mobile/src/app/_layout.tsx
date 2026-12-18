@@ -1,3 +1,4 @@
+import { monitorConnection } from '@/services/connection';
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
@@ -24,6 +25,7 @@ export default function RootLayout() {
   const status = useTripStore((s) => s.status);
   useEffect(() => {
     void hydrate();
+    return monitorConnection();
   }, [hydrate]);
   if (status === 'error')
     return (

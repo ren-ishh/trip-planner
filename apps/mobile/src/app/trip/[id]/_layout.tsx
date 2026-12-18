@@ -1,3 +1,4 @@
+import { useConnection } from '@/services/connection';
 import { Tabs, router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,6 +10,7 @@ import { shortRange } from '@/utils/dateHelpers';
 
 export default function TripLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const status = useConnection((s) => s.status);
   const plan = useTripStore((s) => s.plans.find((p) => p.trip.id === id));
   const { error, clear } = useTripStore();
   function home() {
@@ -40,8 +42,8 @@ export default function TripLayout() {
             </Txt>
             <Txt kind="labelSm">
               {shortRange(trip.startDate, trip.endDate)} ·{' '}
-              <Txt kind="labelSm" style={ui.sage}>
-                Saved on device
+              <Txt kind="labelSm" style={status === 'Online' ? ui.sage : ui.muted}>
+                {status}
               </Txt>
             </Txt>
           </View>
