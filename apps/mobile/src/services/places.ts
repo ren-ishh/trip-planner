@@ -1,5 +1,5 @@
 import { PlacesResponse, type Destination, type Place } from '@trip/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { haversineKm } from '@trip/optimizer';
 import { apiGet, getApiBaseUrl } from './api';
 import { cachePlaces, getCachedPlaces } from '@/storage/sqlite';
@@ -17,19 +17,24 @@ function cacheKey(d: Destination, q: string) {
 // must never replace the current results, even if cancellation races SQLite.
 export function useDiscovery(destinations: Destination[], query: string, city?: string) {
   const [retry, setRetry] = useState(0);
-  const [results, setResults] = useState<Record<string, Result>>({});
   const q = query.trim().length > 1 ? query.trim() : '';
+  const request = useMemo(() => ({ destinations, q, city, retry }), [destinations, q, city, retry]);
+  const [snapshot, setSnapshot] = useState<{ request: typeof request; data: Record<string, Result> }>();
+  const results = snapshot?.request === request ? snapshot.data : {};
   const visible = destinations.filter((d) => !city || city === d.id);
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    // Only the active query belongs in memory. Previous queries live in SQLite.
-    setResults({});
+    const { destinations, city, q } = request;
     for (const d of destinations) {
       if (city && d.id !== city) continue;
       const key = cacheKey(d, q);
       function publish(places: Place[], source: Source) {
-        if (!signal.aborted) setResults((old) => ({ ...old, [key]: { places, source } }));
+        if (signal.aborted) return;
+        setSnapshot((old) => ({
+          request,
+          data: { ...(old?.request === request ? old.data : {}), [key]: { places, source } },
+        }));
       }
       async function discover() {
         const cached = await getCachedPlaces(key, week).catch(() => null);
@@ -61,7 +66,7 @@ export function useDiscovery(destinations: Destination[], query: string, city?: 
       void discover();
     }
     return () => controller.abort();
-  }, [destinations, q, city, retry]);
+  }, [request]);
   const choices: Choice[] = visible.flatMap((destination) =>
     (results[cacheKey(destination, q)]?.places ?? []).map((place) => ({ destination, place }))
   );
