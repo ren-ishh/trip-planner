@@ -1,125 +1,76 @@
-import type { Place } from '@trip/shared';
-import { Image } from 'expo-image';
-import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { photoUrl } from '@/services/api';
+import { View } from 'react-native';
+import type { Choice } from '@/services/places';
+import { colors as c } from '@/theme/tokens';
 import { formatDuration } from '@/utils/dateHelpers';
+import { Photo } from './Photo';
+import { Icon, Tap, Txt, ui } from './Wayfinder';
 
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
-
-export type PlaceCardProps = {
-  place: Place;
-  added?: boolean;
-  onAdd?: (place: Place) => void;
-};
-
-function formatCount(count: number): string {
-  if (count >= 10_000) return `${Math.round(count / 1000)}k`;
-  if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
-  return String(count);
-}
-
-function PlaceCardComponent({ place, added = false, onAdd }: PlaceCardProps) {
-  const theme = useTheme();
-  const imageUri = photoUrl(place.photoRef, 200);
-
-  const meta = [
-    place.category ?? 'Place',
-    place.rating !== null ? `★ ${place.rating.toFixed(1)}` : null,
-    place.ratingCount !== null ? `(${formatCount(place.ratingCount)})` : null,
-    place.source === 'fixture' ? 'sample' : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
+export function PlaceCard({
+  choice,
+  added,
+  toggle,
+}: {
+  choice: Choice;
+  added: boolean;
+  toggle: () => void;
+}) {
+  const { place, destination } = choice;
+  const window = place.openingHours?.[0];
+  const hours =
+    window &&
+    place.openingHours?.length === 7 &&
+    place.openingHours.every((p) => p.open === window.open && p.close === window.close)
+      ? window.open === window.close
+        ? 'Open 24h'
+        : window.open + '–' + window.close
+      : window
+        ? 'Hours vary'
+        : 'Hours unknown';
   return (
-    <ThemedView type="backgroundElement" style={styles.card}>
-      {imageUri ? (
-        <Image
-          source={{ uri: imageUri }}
-          style={styles.photo}
-          contentFit="cover"
-          transition={150}
-          accessibilityIgnoresInvertColors
-        />
-      ) : (
-        <View style={[styles.photo, styles.photoFallback, { backgroundColor: theme.backgroundSelected }]}>
-          <ThemedText type="subtitle" themeColor="textSecondary">
-            {place.name.charAt(0).toUpperCase()}
-          </ThemedText>
+    <Tap
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: added }}
+      accessibilityLabel={(added ? 'Remove ' : 'Add ') + place.name + ', ' + destination.name}
+      onPress={toggle}
+      style={[ui.card, ui.row, { padding: 12, gap: 12 }]}
+    >
+      <Photo place={place} />
+      <View style={[ui.flex, { gap: 4 }]}>
+        <Txt kind="labelLg">{place.name}</Txt>
+        <View style={[ui.wrap, { alignItems: 'center', columnGap: 4 }]}>
+          {place.rating !== null && (
+            <>
+              <Icon name="star" size={15} color={c.accent} />
+              <Txt kind="labelMd">{place.rating.toFixed(1)}</Txt>
+              {place.ratingCount !== null && (
+                <Txt kind="labelSm">({place.ratingCount.toLocaleString()})</Txt>
+              )}
+            </>
+          )}
+          <Txt kind="labelSm">
+            {place.category?.replaceAll('_', ' ') || 'Place'} · {destination.name}
+          </Txt>
         </View>
-      )}
-
-      <View style={styles.info}>
-        <ThemedText type="smallBold" numberOfLines={2}>
-          {place.name}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {meta}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {formatDuration(place.durationMin)} visit
-        </ThemedText>
+        <Txt kind="labelSm">
+          {formatDuration(place.durationMin)} · {hours}
+        </Txt>
+        {place.source === 'fixture' && (
+          <Txt kind="labelSm" style={ui.accent}>
+            Sample data
+          </Txt>
+        )}
       </View>
-
-      {onAdd ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={added ? `${place.name} added` : `Add ${place.name}`}
-          accessibilityState={{ disabled: added }}
-          disabled={added}
-          hitSlop={8}
-          onPress={() => onAdd(place)}
-          style={[
-            styles.addButton,
-            {
-              backgroundColor: added ? theme.backgroundSelected : theme.accent,
-            },
-          ]}>
-          <ThemedText
-            type="smallBold"
-            style={{ color: added ? theme.textSecondary : theme.onAccent }}>
-            {added ? 'Added' : 'Add'}
-          </ThemedText>
-        </Pressable>
-      ) : null}
-    </ThemedView>
+      <View
+        style={{
+          padding: 8,
+          borderWidth: 1,
+          borderRadius: 22,
+          borderColor: added ? c.primary : c.timelineLine,
+          backgroundColor: added ? c.primary : c.surface,
+        }}
+      >
+        <Icon name={added ? 'check' : 'add'} color={added ? c.onPrimary : c.primary} size={20} />
+      </View>
+    </Tap>
   );
 }
-
-export const PlaceCard = memo(PlaceCardComponent);
-
-const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    padding: Spacing.two,
-    borderRadius: Spacing.three,
-  },
-  photo: {
-    width: 64,
-    height: 64,
-    borderRadius: Spacing.two,
-  },
-  photoFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  info: {
-    flex: 1,
-    gap: Spacing.half,
-  },
-  addButton: {
-    minHeight: 36,
-    minWidth: 64,
-    borderRadius: Spacing.two,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.two,
-  },
-});

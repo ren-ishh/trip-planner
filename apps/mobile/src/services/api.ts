@@ -9,7 +9,7 @@ import type { z } from 'zod';
  * shipped in the app bundle.
  */
 const DEFAULT_API_URL = 'http://10.0.2.2:5173';
-const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 7_000;
 
 export type ApiParams = Record<string, string | number | undefined | null>;
 
@@ -50,7 +50,9 @@ export function photoUrl(ref: string | null | undefined, width = 400): string | 
 export function isAbortError(error: unknown): boolean {
   return (
     error instanceof Error &&
-    (error.name === 'AbortError' || error.name === 'CanceledError' || error.name === 'CancelledError')
+    (error.name === 'AbortError' ||
+      error.name === 'CanceledError' ||
+      error.name === 'CancelledError')
   );
 }
 
@@ -71,7 +73,9 @@ export async function apiGet<T>(
   const parsed = schema.safeParse(payload);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const detail = issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'invalid payload';
+    const detail = issue
+      ? `${issue.path.join('.') || 'body'}: ${issue.message}`
+      : 'invalid payload';
     throw new ApiRequestError(
       'invalid_response',
       `The server returned an unexpected response (${detail}).`
@@ -106,7 +110,11 @@ async function fetchJson(
     if (!response.ok) {
       const parsed = Shared.ApiError.safeParse(body);
       if (parsed.success) {
-        throw new ApiRequestError(parsed.data.error.code, parsed.data.error.message, response.status);
+        throw new ApiRequestError(
+          parsed.data.error.code,
+          parsed.data.error.message,
+          response.status
+        );
       }
       throw new ApiRequestError(
         'http_error',

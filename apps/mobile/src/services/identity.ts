@@ -33,7 +33,6 @@ async function writeStoredOwnerId(ownerId: string): Promise<void> {
   try {
     if (await SecureStore.isAvailableAsync()) {
       await SecureStore.setItemAsync(SECURE_STORE_KEY, ownerId);
-      return;
     }
   } catch (error) {
     console.warn('[identity] SecureStore write failed, falling back to SQLite.', error);
@@ -61,6 +60,7 @@ export async function getCurrentUserId(): Promise<string> {
 async function resolveOwnerId(): Promise<string> {
   const existing = await readStoredOwnerId();
   if (existing) {
+    if ((await getMeta(META_KEY)) !== existing) await setMeta(META_KEY, existing);
     cachedOwnerId = existing;
     return existing;
   }

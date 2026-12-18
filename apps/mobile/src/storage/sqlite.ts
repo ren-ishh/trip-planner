@@ -1,15 +1,15 @@
 import * as Shared from '@trip/shared';
+import { parsePlace, summarySchema, type Plan, type Item } from '@/store/plan';
 import * as SQLite from 'expo-sqlite';
 
 /**
  * Local, offline-first storage. Every trip / itinerary mutation is written here
  * first; the network is only used to discover places.
  *
- * Foreign keys are enabled, so deleting a trip also removes its destinations
- * and itinerary items.
+ * Soft deletes keep related rows available for a later sync.
  */
 const DATABASE_NAME = 'trip-planner.db';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -35,7 +35,9 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
   if ((row?.user_version ?? 0) >= SCHEMA_VERSION) return;
 
-  await db.execAsync(`
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    if (!row?.user_version)
+      await txn.execAsync(`
     CREATE TABLE IF NOT EXISTS trips (
       id TEXT PRIMARY KEY NOT NULL,
       owner_id TEXT NOT NULL,
@@ -92,12 +94,30 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `);
 
-  await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
+    const now = new Date().toISOString();
+    for (const table of ['trips', 'destinations', 'itinerary_items', 'place_cache', 'app_meta']) {
+      if (table !== 'trips' && table !== 'itinerary_items') {
+        await txn.execAsync(`ALTER TABLE ${table} ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';`);
+      }
+      await txn.execAsync(`
+        ALTER TABLE ${table} ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
+        ALTER TABLE ${table} ADD COLUMN deleted_at TEXT;
+        ALTER TABLE ${table} ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0;
+      `);
+      await txn.runAsync(`UPDATE ${table} SET updated_at = ? WHERE updated_at = ''`, now);
+      await txn.execAsync(`UPDATE ${table} SET created_at = updated_at;`);
+    }
+    await txn.execAsync(`
+      ALTER TABLE trips ADD COLUMN summary_json TEXT;
+      PRAGMA user_version = ${SCHEMA_VERSION};
+    `);
+  });
 }
 
 type TripRow = {
   id: string;
   owner_id: string;
+  summary_json: string | null;
   title: string;
   origin_name: string;
   origin_lat: number;
@@ -164,195 +184,173 @@ function mapTrip(row: TripRow, destinations: Shared.Destination[]): Shared.Trip 
   };
 }
 
-export async function listTrips(ownerId: string): Promise<Shared.Trip[]> {
+export async function readPlans(ownerId: string) {
   const db = await getDb();
-  const tripRows = await db.getAllAsync<TripRow>(
-    'SELECT * FROM trips WHERE owner_id = ? ORDER BY updated_at DESC;',
+  const trips = await db.getAllAsync<TripRow>(
+    'SELECT * FROM trips WHERE owner_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC',
     ownerId
   );
-
-  const trips: Shared.Trip[] = [];
-  for (const tripRow of tripRows) {
-    const destinationRows = await db.getAllAsync<DestinationRow>(
-      'SELECT * FROM destinations WHERE trip_id = ? ORDER BY sort_order;',
-      tripRow.id
+  const plans: Plan[] = [];
+  let unreadable = false;
+  for (const row of trips) {
+    const destinations = await db.getAllAsync<DestinationRow>(
+      'SELECT * FROM destinations WHERE trip_id = ? AND deleted_at IS NULL ORDER BY sort_order',
+      row.id
     );
-    trips.push(mapTrip(tripRow, destinationRows.map(mapDestination)));
-  }
-  return trips;
-}
-
-export async function getTrip(tripId: string): Promise<Shared.Trip | null> {
-  const db = await getDb();
-  const tripRow = await db.getFirstAsync<TripRow>('SELECT * FROM trips WHERE id = ?;', tripId);
-  if (!tripRow) return null;
-
-  const destinationRows = await db.getAllAsync<DestinationRow>(
-    'SELECT * FROM destinations WHERE trip_id = ? ORDER BY sort_order;',
-    tripId
-  );
-  return mapTrip(tripRow, destinationRows.map(mapDestination));
-}
-
-export async function saveTrip(trip: Shared.Trip): Promise<void> {
-  const db = await getDb();
-  await db.withExclusiveTransactionAsync(async (txn) => {
-    await txn.runAsync(
-      `INSERT INTO trips (
-        id, owner_id, title, origin_name, origin_lat, origin_lng,
-        start_date, end_date, pace, adults, children, seniors, status, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        owner_id = excluded.owner_id,
-        title = excluded.title,
-        origin_name = excluded.origin_name,
-        origin_lat = excluded.origin_lat,
-        origin_lng = excluded.origin_lng,
-        start_date = excluded.start_date,
-        end_date = excluded.end_date,
-        pace = excluded.pace,
-        adults = excluded.adults,
-        children = excluded.children,
-        seniors = excluded.seniors,
-        status = excluded.status,
-        updated_at = excluded.updated_at;`,
-      trip.id,
-      trip.ownerId,
-      trip.title,
-      trip.originName,
-      trip.origin.lat,
-      trip.origin.lng,
-      trip.startDate,
-      trip.endDate,
-      trip.pace,
-      trip.travelers.adults,
-      trip.travelers.children,
-      trip.travelers.seniors,
-      trip.status,
-      trip.updatedAt
+    // Selection order is the stable pre-optimization baseline, independent of day ordering.
+    const rows = await db.getAllAsync<ItineraryRow>(
+      'SELECT * FROM itinerary_items WHERE trip_id = ? AND deleted_at IS NULL ORDER BY rowid',
+      row.id
     );
-
-    await txn.runAsync('DELETE FROM destinations WHERE trip_id = ?;', trip.id);
-    for (const destination of trip.destinations) {
-      await txn.runAsync(
-        `INSERT INTO destinations (id, trip_id, name, lat, lng, sort_order, nights)
-         VALUES (?, ?, ?, ?, ?, ?, ?);`,
-        destination.id,
-        trip.id,
-        destination.name,
-        destination.location.lat,
-        destination.location.lng,
-        destination.order,
-        destination.nights
-      );
-    }
-  });
-}
-
-export async function deleteTrip(tripId: string): Promise<void> {
-  const db = await getDb();
-  await db.runAsync('DELETE FROM trips WHERE id = ?;', tripId);
-}
-
-export async function listItinerary(tripId: string): Promise<Shared.ItineraryItem[]> {
-  const db = await getDb();
-  const rows = await db.getAllAsync<ItineraryRow>(
-    'SELECT * FROM itinerary_items WHERE trip_id = ? ORDER BY day_index, position;',
-    tripId
-  );
-  return rows.flatMap(mapItineraryRow);
-}
-
-function mapItineraryRow(row: ItineraryRow): Shared.ItineraryItem[] {
-  let place: Shared.Place;
-  try {
-    const parsed = Shared.Place.safeParse(JSON.parse(row.place_json));
+    const parsed = Shared.Trip.safeParse(mapTrip(row, destinations.map(mapDestination)));
     if (!parsed.success) {
-      console.warn(`[sqlite] Dropping itinerary item ${row.id}: invalid place payload.`);
-      return [];
+      unreadable = true;
+      continue;
     }
-    place = parsed.data;
-  } catch (error) {
-    console.warn(`[sqlite] Dropping itinerary item ${row.id}: could not parse place.`, error);
-    return [];
+    const items: Item[] = [];
+    for (const i of rows) {
+      try {
+        items.push({
+          id: i.id,
+          tripId: i.trip_id,
+          destinationId: i.destination_id,
+          dayIndex: i.day_index,
+          position: i.position,
+          visited: i.visited === 1,
+          place: parsePlace(JSON.parse(i.place_json)),
+          updatedAt: i.updated_at,
+        });
+      } catch {
+        // Preserve the original row for recovery without blocking every other trip.
+        unreadable = true;
+      }
+    }
+    let summary = null;
+    if (row.summary_json && items.length === rows.length) {
+      try {
+        summary = summarySchema.parse(JSON.parse(row.summary_json));
+      } catch {
+        unreadable = true;
+      }
+    }
+    plans.push({ trip: parsed.data, items, summary });
   }
-
-  return [
-    {
-      id: row.id,
-      tripId: row.trip_id,
-      destinationId: row.destination_id,
-      dayIndex: row.day_index,
-      position: row.position,
-      place,
-      visited: row.visited === 1,
-      updatedAt: row.updated_at,
-    },
-  ];
+  return { plans, unreadable };
 }
 
-export async function upsertItineraryItem(item: Shared.ItineraryItem): Promise<void> {
+// Keep the schedule, its summary and deletions atomic. A failed write leaves
+// both the previous SQLite snapshot and the UI untouched.
+export async function writePlan(plan: Plan, previous?: Plan) {
   const db = await getDb();
-  await db.runAsync(
-    `INSERT INTO itinerary_items (
-      id, trip_id, destination_id, day_index, position, place_json, visited, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
-      destination_id = excluded.destination_id,
-      day_index = excluded.day_index,
-      position = excluded.position,
-      place_json = excluded.place_json,
-      visited = excluded.visited,
-      updated_at = excluded.updated_at;`,
-    item.id,
-    item.tripId,
-    item.destinationId,
-    item.dayIndex,
-    item.position,
-    JSON.stringify(item.place),
-    item.visited ? 1 : 0,
-    item.updatedAt
-  );
-}
+  const { trip: t, items, summary } = plan;
+  const now = t.updatedAt;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync(
+      `INSERT INTO trips (id, owner_id, title, origin_name, origin_lat, origin_lng,
+      start_date, end_date, pace, adults, children, seniors, status, summary_json, created_at, updated_at, dirty)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ON CONFLICT(id) DO UPDATE SET title=excluded.title, origin_name=excluded.origin_name,
+      origin_lat=excluded.origin_lat, origin_lng=excluded.origin_lng, start_date=excluded.start_date,
+      end_date=excluded.end_date, pace=excluded.pace, adults=excluded.adults, children=excluded.children,
+      seniors=excluded.seniors, status=excluded.status, summary_json=excluded.summary_json,
+      updated_at=excluded.updated_at, dirty=1`,
+      t.id,
+      t.ownerId,
+      t.title,
+      t.originName,
+      t.origin.lat,
+      t.origin.lng,
+      t.startDate,
+      t.endDate,
+      t.pace,
+      t.travelers.adults,
+      t.travelers.children,
+      t.travelers.seniors,
+      t.status,
+      summary ? JSON.stringify(summary) : null,
+      now,
+      now
+    );
 
-export async function replaceItinerary(
-  tripId: string,
-  items: Shared.ItineraryItem[]
-): Promise<void> {
-  const db = await getDb();
-  await db.withExclusiveTransactionAsync(async (txn) => {
-    await txn.runAsync('DELETE FROM itinerary_items WHERE trip_id = ?;', tripId);
-    for (const item of items) {
-      await txn.runAsync(
-        `INSERT INTO itinerary_items (
-          id, trip_id, destination_id, day_index, position, place_json, visited, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
-        item.id,
-        item.tripId,
-        item.destinationId,
-        item.dayIndex,
-        item.position,
-        JSON.stringify(item.place),
-        item.visited ? 1 : 0,
-        item.updatedAt
+    for (const dest of previous?.trip.destinations ?? []) {
+      if (!t.destinations.some((d) => d.id === dest.id)) {
+        await tx.runAsync(
+          'UPDATE destinations SET deleted_at=?, updated_at=?, dirty=1 WHERE id=?',
+          now,
+          now,
+          dest.id
+        );
+      }
+    }
+    if (t.destinations !== previous?.trip.destinations) {
+      for (const d of t.destinations) {
+        await tx.runAsync(
+          `INSERT INTO destinations
+          (id, trip_id, name, lat, lng, sort_order, nights, created_at, updated_at, dirty)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+          ON CONFLICT(id) DO UPDATE SET name=excluded.name, lat=excluded.lat, lng=excluded.lng,
+          sort_order=excluded.sort_order, nights=excluded.nights, updated_at=excluded.updated_at, dirty=1`,
+          d.id,
+          t.id,
+          d.name,
+          d.location.lat,
+          d.location.lng,
+          d.order,
+          d.nights,
+          now,
+          now
+        );
+      }
+    }
+    const old = new Map(previous?.items.map((i) => [i.id, i]));
+    for (const i of items) {
+      const unchanged = i === old.get(i.id);
+      old.delete(i.id);
+      if (unchanged) continue;
+      await tx.runAsync(
+        `INSERT INTO itinerary_items
+        (id, trip_id, destination_id, day_index, position, place_json, visited, created_at, updated_at, dirty)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+        ON CONFLICT(id) DO UPDATE SET destination_id=excluded.destination_id, day_index=excluded.day_index,
+        position=excluded.position, place_json=excluded.place_json, visited=excluded.visited,
+        updated_at=excluded.updated_at, dirty=1`,
+        i.id,
+        t.id,
+        i.destinationId,
+        i.dayIndex,
+        i.position,
+        JSON.stringify(i.place),
+        Number(i.visited),
+        now,
+        now
+      );
+    }
+    for (const id of old.keys()) {
+      await tx.runAsync(
+        'UPDATE itinerary_items SET deleted_at=?, updated_at=?, dirty=1 WHERE id=?',
+        now,
+        now,
+        id
       );
     }
   });
 }
 
-export async function setItineraryItemVisited(itemId: string, visited: boolean): Promise<void> {
+export async function deleteTrip(tripId: string) {
   const db = await getDb();
-  await db.runAsync(
-    'UPDATE itinerary_items SET visited = ?, updated_at = ? WHERE id = ?;',
-    visited ? 1 : 0,
-    new Date().toISOString(),
-    itemId
-  );
-}
-
-export async function deleteItineraryItem(itemId: string): Promise<void> {
-  const db = await getDb();
-  await db.runAsync('DELETE FROM itinerary_items WHERE id = ?;', itemId);
+  const now = new Date().toISOString();
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    for (const table of ['itinerary_items', 'destinations', 'trips']) {
+      const key = table === 'trips' ? 'id' : 'trip_id';
+      await tx.runAsync(
+        `UPDATE ${table} SET deleted_at=?, updated_at=?, dirty=1
+        WHERE ${key}=? AND deleted_at IS NULL`,
+        now,
+        now,
+        tripId
+      );
+    }
+  });
 }
 
 export async function getMeta(key: string): Promise<string | null> {
@@ -367,27 +365,28 @@ export async function getMeta(key: string): Promise<string | null> {
 export async function setMeta(key: string, value: string): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO app_meta (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value;`,
+    `INSERT INTO app_meta (key, value, created_at, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at=excluded.updated_at;`,
     key,
-    value
+    value,
+    new Date().toISOString(),
+    new Date().toISOString()
   );
 }
 
 const PLACE_CACHE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-export async function cachePlaces(
-  queryKey: string,
-  places: Shared.Place[]
-): Promise<void> {
+export async function cachePlaces(queryKey: string, places: Shared.Place[]): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO place_cache (query_key, places_json, cached_at) VALUES (?, ?, ?)
+    `INSERT INTO place_cache (query_key, places_json, cached_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(query_key) DO UPDATE SET
        places_json = excluded.places_json,
-       cached_at = excluded.cached_at;`,
+       cached_at = excluded.cached_at, updated_at=excluded.updated_at;`,
     queryKey,
     JSON.stringify(places),
+    new Date().toISOString(),
+    new Date().toISOString(),
     new Date().toISOString()
   );
 

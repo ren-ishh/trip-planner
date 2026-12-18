@@ -1,0 +1,163 @@
+import { optimize, scheduleDay, haversineKm, ROAD_FACTOR } from '@trip/optimizer';
+import { ItineraryItem, Place, OptimizeResult, type Trip, type LatLng } from '@trip/shared';
+import { addDays, dayCount, weekdayIndex } from '@/utils/dateHelpers';
+
+// Local-only provenance never crosses the Places API boundary.
+const LocalPlace = Place.omit({ source: true });
+export type Stop =
+  | Place
+  | (ReturnType<typeof LocalPlace.parse> & {
+      source: 'guide' | 'custom';
+      approximate?: boolean;
+    });
+export type Item = Omit<ItineraryItem, 'place'> & { place: Stop };
+export type Summary = Pick<
+  OptimizeResult,
+  'savedMin' | 'optimizedTravelMin' | 'unoptimizedTravelMin'
+>;
+export const summarySchema = OptimizeResult.pick({
+  savedMin: true,
+  optimizedTravelMin: true,
+  unoptimizedTravelMin: true,
+});
+export type Plan = { trip: Trip; items: Item[]; summary: Summary | null };
+
+export function parsePlace(value: unknown): Stop {
+  if (
+    value &&
+    typeof value === 'object' &&
+    'source' in value &&
+    (value.source === 'guide' || value.source === 'custom')
+  ) {
+    return {
+      ...LocalPlace.parse(value),
+      source: value.source,
+      approximate: 'approximate' in value && value.approximate === true,
+    };
+  }
+  return Place.parse(value);
+}
+
+export function roadKm(from: LatLng, to: LatLng) {
+  return haversineKm(from, to) * ROAD_FACTOR;
+}
+
+export const paceWindows = {
+  relaxed: {
+    dayStartMin: 600,
+    dayEndMin: 990,
+    caption: '2–3 stops a day, with leisurely mornings',
+  },
+  balanced: { dayStartMin: 540, dayEndMin: 1080, caption: '3–5 stops a day, with room to linger' },
+  packed: {
+    dayStartMin: 480,
+    dayEndMin: 1200,
+    caption: '5 or more stops, from morning to evening',
+  },
+};
+
+// A day trip between longer stays shares a date. Give each stop on that
+// date its own slice of the available hours, in route order.
+export function segments(trip: Trip) {
+  const windows = paceWindows[trip.pace];
+  const total = dayCount(trip.startDate, trip.endDate);
+  let start = 0;
+  const spans = trip.destinations.map((destination, i) => {
+    const first = Math.min(start, total - 1);
+    start += destination.nights;
+    const end =
+      i === trip.destinations.length - 1 ? total : Math.min(total, Math.max(first + 1, start));
+    return { destination, first, end };
+  });
+  return spans.flatMap(({ destination, first, end }) => {
+    const peers = spans.filter((s) => s.first === first);
+    const rank = peers.findIndex((s) => s.destination.id === destination.id);
+    const slice = (windows.dayEndMin - windows.dayStartMin) / peers.length;
+    const group = (offset: number, days: number, dayStartMin: number, dayEndMin: number) => ({
+      destination,
+      offset,
+      days,
+      dayStartMin,
+      dayEndMin,
+      anchor: destination.location,
+      avgSpeedKmh: 30,
+      firstDayOfWeek: weekdayIndex(addDays(trip.startDate, offset)),
+    });
+    if (peers.length === 1)
+      return [group(first, end - first, windows.dayStartMin, windows.dayEndMin)];
+    const shared = group(
+      first,
+      1,
+      Math.round(windows.dayStartMin + rank * slice),
+      Math.round(windows.dayStartMin + (rank + 1) * slice)
+    );
+    return end > first + 1
+      ? [shared, group(first + 1, end - first - 1, windows.dayStartMin, windows.dayEndMin)]
+      : [shared];
+  });
+}
+
+export function optimizePlan(plan: Plan): Plan {
+  const { trip, items } = plan;
+  const scheduled = new Map<string, { dayIndex: number; position: number }>();
+  let baseline = 0;
+  let travel = 0;
+  const positions = new Map<number, number>();
+  for (const segment of segments(trip)) {
+    const places = items
+      .filter((i) => i.destinationId === segment.destination.id && !scheduled.has(i.id))
+      .map((i) => ({ ...i.place, id: i.id }));
+    if (!places.length) continue;
+    const result = OptimizeResult.parse(optimize({ ...segment, places }));
+    baseline += result.unoptimizedTravelMin;
+    travel += result.optimizedTravelMin;
+    for (const day of result.days) {
+      const dayIndex = day.dayIndex + segment.offset;
+      for (const id of day.placeIds) {
+        const position = positions.get(dayIndex) ?? 0;
+        scheduled.set(id, { dayIndex, position });
+        positions.set(dayIndex, position + 1);
+      }
+    }
+  }
+  const overflow = dayCount(trip.startDate, trip.endDate);
+  return {
+    trip,
+    summary: {
+      savedMin: Math.round(Math.max(0, baseline - travel)),
+      optimizedTravelMin: travel,
+      unoptimizedTravelMin: baseline,
+    },
+    items: items.map((item, position) => ({
+      ...item,
+      ...(scheduled.get(item.id) ?? { dayIndex: overflow, position }),
+      updatedAt: trip.updatedAt,
+    })),
+  };
+}
+
+export function dayStops(plan: Plan, day: number) {
+  if (!plan.summary) return [];
+  return segments(plan.trip)
+    .filter((s) => day >= s.offset && day < s.offset + s.days)
+    .flatMap((s) => {
+      const ordered = plan.items
+        .filter((i) => i.dayIndex === day && i.destinationId === s.destination.id)
+        .sort((a, b) => a.position - b.position);
+      const steps = scheduleDay(
+        ordered.map(({ id, place }) => ({
+          id,
+          location: place.location,
+          durationMin: place.durationMin,
+          hours: place.openingHours,
+        })),
+        { ...s, weekday: (s.firstDayOfWeek + day - s.offset) % 7, speedKmh: s.avgSpeedKmh }
+      );
+      return steps.map((step, index) => ({
+        ...step,
+        item: ordered[index],
+        city: s.destination.name,
+        km: roadKm(ordered[index - 1]?.place.location ?? s.anchor, ordered[index].place.location),
+      }));
+    });
+}

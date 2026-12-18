@@ -1,335 +1,191 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import { ActionButton } from '@/components/ActionButton';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { cover } from '@/components/Photo';
+import { Icon, IconButton, StatusPill, Tap, Txt, ui } from '@/components/Wayfinder';
 import { useTripStore } from '@/store/tripStore';
-import { dayCount, formatDateRange, pluralize } from '@/utils/dateHelpers';
+import type { Plan } from '@/store/plan';
+import { colors as c } from '@/theme/tokens';
+import { diffDays, formatDuration, pluralize, shortRange } from '@/utils/dateHelpers';
 
-const PACE_LABEL: Record<string, string> = {
-  relaxed: 'Relaxed',
-  balanced: 'Balanced',
-  packed: 'Packed',
-};
-
-export default function PlanScreen() {
-  const status = useTripStore((state) => state.status);
-  const error = useTripStore((state) => state.error);
-  const trips = useTripStore((state) => state.trips);
-  const activeTrip = useTripStore((state) => state.activeTrip);
-  const itinerary = useTripStore((state) => state.itinerary);
-  const selectTrip = useTripStore((state) => state.selectTrip);
-  const deleteTrip = useTripStore((state) => state.deleteTrip);
-  const hydrate = useTripStore((state) => state.hydrate);
-  const dismissError = useTripStore((state) => state.dismissError);
-
-
-  const days = activeTrip ? dayCount(activeTrip.startDate, activeTrip.endDate) : 0;
-  const visited = itinerary.filter((item) => item.visited).length;
-
+function TripCard({ plan, hero }: { plan: Plan; hero: boolean }) {
+  const { trip, items, summary } = plan;
+  const remove = useTripStore((s) => s.remove);
+  const { id, title, originName, destinations, startDate, endDate, travelers } = trip;
+  const open = () =>
+    router.push({
+      pathname: summary ? '/trip/[id]/timeline' : '/trip/[id]/places',
+      params: { id },
+    });
+  const edit = () => router.push({ pathname: '/trip/new', params: { edit: id } });
+  const options = () =>
+    Alert.alert(title, undefined, [
+      { text: 'Edit trip', onPress: edit },
+      {
+        text: 'Delete trip',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert(
+            'Delete this trip?',
+            'Your saved places and itinerary for “' + title + '” will be removed.',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete', style: 'destructive', onPress: () => void remove(id) },
+            ]
+          ),
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  const status = trip.status[0].toUpperCase() + trip.status.slice(1);
+  const people = [
+    pluralize(travelers.adults, 'adult'),
+    travelers.children && pluralize(travelers.children, 'child', 'children'),
+    travelers.seniors && pluralize(travelers.seniors, 'senior'),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const route = [originName, ...destinations.map((d) => d.name)].join(' → ');
   return (
-    <ThemedView style={styles.screen}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
-          <View style={styles.container}>
-            {status === 'loading' || status === 'idle' ? (
-              <View style={styles.centered}>
-                <ActivityIndicator />
-                <ThemedText type="small" themeColor="textSecondary">
-                  Loading your trips…
-                </ThemedText>
+    <View style={ui.card}>
+      <Tap onPress={open} accessibilityLabel={'Open ' + title} style={!hero && styles.compact}>
+        <View style={hero ? styles.hero : styles.thumb}>
+          <Image
+            source={cover(destinations[0].name)}
+            style={hero ? { width: '100%', height: '100%' } : styles.thumb}
+          />
+          {hero && (
+            <View style={[styles.overlay, ui.row]}>
+              <StatusPill tone={trip.status === 'draft' ? 'stone' : 'sage'} label={status} />
+              <View style={styles.offline}>
+                <Icon name="download_done" color={c.success} size={18} />
               </View>
-            ) : null}
-
-            {status === 'error' && !activeTrip ? (
-              <ThemedView type="backgroundElement" style={styles.notice}>
-                <ThemedText type="smallBold">Could not open local storage</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {error ?? 'Unknown error.'}
-                </ThemedText>
-                <ActionButton label="Try again" compact onPress={() => void hydrate()} />
-              </ThemedView>
-            ) : null}
-
-            {!activeTrip && status !== 'loading' && status !== 'idle' ? (
-              <>
-                <View style={styles.header}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Guest mode · works offline
-                  </ThemedText>
-                  <ThemedText type="subtitle">Plan a trip</ThemedText>
-                </View>
-                <ActionButton label="New trip" onPress={() => router.push('/trip/new')} />
-              </>
-            ) : null}
-
-            {activeTrip ? (
-              <>
-                <View style={styles.header}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Current trip
-                  </ThemedText>
-                  <ThemedText type="subtitle">{activeTrip.title}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {formatDateRange(activeTrip.startDate, activeTrip.endDate)} ·{' '}
-                    {pluralize(days, 'day')}
-                  </ThemedText>
-                </View>
-
-                {error ? (
-                  <ThemedView type="backgroundElement" style={styles.notice}>
-                    <ThemedText type="small" themeColor="danger">
-                      {error}
-                    </ThemedText>
-                    <ActionButton label="Dismiss" variant="secondary" compact onPress={dismissError} />
-                  </ThemedView>
-                ) : null}
-
-                <ThemedView type="backgroundElement" style={styles.stats}>
-                  <View style={styles.stat}>
-                    <ThemedText type="subtitle">{days}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {days === 1 ? 'day' : 'days'}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.stat}>
-                    <ThemedText type="subtitle">{itinerary.length}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {itinerary.length === 1 ? 'place' : 'places'}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.stat}>
-                    <ThemedText type="subtitle">{visited}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      visited
-                    </ThemedText>
-                  </View>
-                </ThemedView>
-
-                <View style={styles.section}>
-                  <ThemedText type="smallBold">Trip details</ThemedText>
-                  <ThemedView type="backgroundElement" style={styles.card}>
-                    <View style={styles.detailRow}>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        Starting point
-                      </ThemedText>
-                      <ThemedText type="smallBold">{activeTrip.originName}</ThemedText>
-                    </View>
-                    <View style={styles.detailRow}>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        Pace
-                      </ThemedText>
-                      <ThemedText type="smallBold">
-                        {PACE_LABEL[activeTrip.pace] ?? activeTrip.pace}
-                      </ThemedText>
-                    </View>
-                    <View style={styles.detailRow}>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        Travelers
-                      </ThemedText>
-                      <ThemedText type="smallBold">
-                        {pluralize(
-                          activeTrip.travelers.adults +
-                            activeTrip.travelers.children +
-                            activeTrip.travelers.seniors,
-                          'person',
-                          'people'
-                        )}
-                      </ThemedText>
-                    </View>
-                  </ThemedView>
-                </View>
-
-                <View style={styles.section}>
-                  <ThemedText type="smallBold">Destinations</ThemedText>
-                  <ThemedView type="backgroundElement" style={styles.card}>
-                    {activeTrip.destinations.map((destination, index) => (
-                      <View key={destination.id} style={styles.destinationRow}>
-                        <ThemedText type="smallBold" style={styles.destinationIndex}>
-                          {index + 1}
-                        </ThemedText>
-                        <ThemedText type="small" style={styles.destinationName} numberOfLines={1}>
-                          {destination.name}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {destination.nights === 0
-                            ? 'day trip'
-                            : pluralize(destination.nights, 'night')}
-                        </ThemedText>
-                      </View>
-                    ))}
-                  </ThemedView>
-                </View>
-
-                <View style={styles.actions}>
-                  <ActionButton
-                    label="Find places"
-                    onPress={() => router.push({ pathname: '/trip/[id]/places', params: { id: activeTrip.id } })}
-                  />
-                  <ActionButton
-                    label={`Timeline · ${pluralize(itinerary.length, 'place')}`}
-                    variant="secondary"
-                    onPress={() => router.push({ pathname: '/trip/[id]/timeline', params: { id: activeTrip.id } })}
-                  />
-                </View>
-
-                {trips.length > 1 ? (
-                  <View style={styles.section}>
-                    <ThemedText type="smallBold">Your trips</ThemedText>
-                    <View style={styles.tripList}>
-                      {trips.map((trip) => {
-                        const selected = trip.id === activeTrip.id;
-                        return (
-                          <ThemedView
-                            key={trip.id}
-                            type={selected ? 'backgroundSelected' : 'backgroundElement'}
-                            style={styles.tripRow}>
-                            <View style={styles.tripText}>
-                              <ThemedText type="smallBold" numberOfLines={1}>
-                                {trip.title}
-                              </ThemedText>
-                              <ThemedText type="small" themeColor="textSecondary">
-                                {formatDateRange(trip.startDate, trip.endDate)}
-                              </ThemedText>
-                            </View>
-                            {!selected ? (
-                              <ActionButton
-                                label="Open"
-                                variant="secondary"
-                                compact
-                                onPress={() => { void selectTrip(trip.id); router.push({ pathname: '/trip/[id]/places', params: { id: trip.id } }); }}
-                              />
-                            ) : null}
-                          </ThemedView>
-                        );
-                      })}
-                    </View>
-                  </View>
-                ) : null}
-
-                <ActionButton
-                  label="New trip"
-                  variant="secondary"
-                  onPress={() => router.push('/trip/new')}
-                />
-
-                <ActionButton
-                  label="Delete this trip"
-                  variant="secondary"
-                  onPress={() =>
-                    Alert.alert(
-                      'Delete trip?',
-                      `“${activeTrip.title}” and its places will be removed from this device.`,
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'Delete',
-                          style: 'destructive',
-                          onPress: () => {
-                            void deleteTrip(activeTrip.id);
-                          },
-                        },
-                      ]
-                    )
-                  }
-                />
-              </>
-            ) : null}
+            </View>
+          )}
+        </View>
+        <View style={hero ? styles.body : [ui.flex, { gap: 5 }]}>
+          <Txt
+            kind={hero ? 'headlineLgMobile' : 'titleMd'}
+            style={{ paddingRight: 32 }}
+            numberOfLines={2}
+          >
+            {title}
+          </Txt>
+          <Txt kind="bodySm">
+            {shortRange(startDate, endDate)} ·{' '}
+            {hero ? pluralize(diffDays(startDate, endDate), 'night') + ' · ' + people : status}
+          </Txt>
+          <View style={ui.row}>
+            {hero && <Icon name="location_on" color={c.accent} size={17} />}
+            <Txt kind="labelMd" style={ui.flex} numberOfLines={hero ? 3 : 2}>
+              {route}
+            </Txt>
           </View>
-        </ScrollView>
-      </SafeAreaView>
-    </ThemedView>
+          {hero && (
+            <View style={[ui.between, ui.line, { paddingTop: 14, marginTop: 4 }]}>
+              <Txt kind="labelMd" style={ui.muted}>
+                {pluralize(items.length, 'place')}
+                {summary ? ' · ' + formatDuration(summary.savedMin) + ' saved' : ''}
+              </Txt>
+              <Icon name="arrow_forward" size={20} />
+            </View>
+          )}
+        </View>
+      </Tap>
+      <IconButton
+        plain
+        name="more_horiz"
+        label={'Options for ' + title}
+        onPress={options}
+        style={[styles.more, hero && { top: 10, right: 12, backgroundColor: c.surfaceTranslucent }]}
+      />
+    </View>
   );
 }
 
+function FirstTrip() {
+  return (
+    <>
+      <View style={ui.card}>
+        <View style={{ width: '100%', aspectRatio: 1.58 }}>
+          <Image source={cover('')} style={{ width: '100%', height: '100%' }} />
+        </View>
+        <View style={[styles.body, { padding: 22, gap: 12 }]}>
+          <Txt kind="headlineLgMobile">Where to first?</Txt>
+          <Txt kind="bodyLg" style={ui.muted}>
+            Choose your stops and build a day-by-day plan you can take offline.
+          </Txt>
+          <View style={{ marginTop: 6 }}>
+            <ActionButton label="New Trip" icon="add" onPress={() => router.push('/trip/new')} />
+          </View>
+        </View>
+      </View>
+      <View style={[ui.between, { marginTop: 4 }]}>
+        <Txt kind="titleMd">Start with a route</Txt>
+        <Tap onPress={() => router.navigate('/explore')}>
+          <Txt kind="labelMd" style={ui.accent}>
+            See all
+          </Txt>
+        </Tap>
+      </View>
+      <Tap
+        style={[ui.card, styles.compact, { marginTop: -8 }]}
+        onPress={() => router.push({ pathname: '/trip/new', params: { route: 'pink-city' } })}
+      >
+        <Image source={cover('Jaipur')} style={styles.thumb} />
+        <View style={[ui.flex, { gap: 6 }]}>
+          <Txt kind="labelLg">Jaipur &amp; Udaipur</Txt>
+          <Txt kind="bodySm">From Delhi · 4 nights</Txt>
+        </View>
+        <Icon name="chevron_right" color={c.onSurfaceMuted} />
+      </Tap>
+    </>
+  );
+}
+
+export default function Trips() {
+  const { plans, error, clear } = useTripStore();
+  return (
+    <SafeAreaView style={ui.page} edges={['top']}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={ui.content}>
+        <View style={[ui.between, { marginBottom: 6 }]}>
+          <Txt kind="headlineLg" style={ui.flex}>
+            My Trips
+          </Txt>
+          <StatusPill label="Offline ready" />
+        </View>
+        {error && (
+          <Tap onPress={clear}>
+            <Txt style={ui.accent}>{error}</Txt>
+          </Tap>
+        )}
+        {plans.length ? (
+          plans.map((plan, i) => <TripCard key={plan.trip.id} plan={plan} hero={!i} />)
+        ) : (
+          <FirstTrip />
+        )}
+      </ScrollView>
+      {!!plans.length && (
+        <View style={styles.newTrip}>
+          <ActionButton label="New Trip" icon="add" onPress={() => router.push('/trip/new')} />
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.five,
-    alignItems: 'center',
-  },
-  container: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    gap: Spacing.four,
-  },
-  centered: {
-    paddingVertical: Spacing.six,
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  header: {
-    gap: Spacing.one,
-  },
-  notice: {
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    gap: Spacing.two,
-    alignItems: 'flex-start',
-  },
-  stats: {
-    flexDirection: 'row',
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-  },
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-    gap: Spacing.half,
-  },
-  section: {
-    gap: Spacing.two,
-  },
-  card: {
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  detailRow: {
+  compact: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
+    justifyContent: 'flex-start',
+    gap: 14,
+    padding: 14,
   },
-  destinationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  destinationIndex: {
-    minWidth: 20,
-  },
-  destinationName: {
-    flex: 1,
-  },
-  actions: {
-    gap: Spacing.two,
-  },
-  tripList: {
-    gap: Spacing.two,
-  },
-  tripRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-  },
-  tripText: {
-    flex: 1,
-    gap: Spacing.half,
-  },
+  thumb: { width: 78, height: 78, borderRadius: 12 },
+  hero: { width: '100%', height: undefined, aspectRatio: 1.88 },
+  overlay: { position: 'absolute', top: 16, left: 16, right: 16 },
+  offline: { backgroundColor: c.surfaceTranslucent, padding: 8, borderRadius: 22 },
+  body: { padding: 20, gap: 10 },
+  more: { position: 'absolute', right: 5, top: 4 },
+  newTrip: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14, alignItems: 'flex-end' },
 });

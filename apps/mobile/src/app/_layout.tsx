@@ -1,52 +1,53 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
-
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import { Colors } from '@/constants/theme';
+import { View } from 'react-native';
+import { ActionButton } from '@/components/ActionButton';
+import { EmptyState, Loading, ui } from '@/components/Wayfinder';
 import { useTripStore } from '@/store/tripStore';
+import { colors } from '@/theme/tokens';
 
-SplashScreen.preventAutoHideAsync();
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      staleTime: 60_000,
-      gcTime: 5 * 60_000,
-    },
-  },
-});
+const theme = {
+  ...DefaultTheme,
+  colors: { ...DefaultTheme.colors, background: colors.canvas, primary: colors.primary },
+};
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === 'dark' ? 'dark' : 'light';
-  const colors = Colors[theme];
-  const isDark = theme === 'dark';
-  const hydrate = useTripStore((state) => state.hydrate);
-
+  const [loaded, fontError] = useFonts({
+    JakartaBold: require('@/assets/fonts/PlusJakartaSans-Bold.ttf'),
+    JakartaSemi: require('@/assets/fonts/PlusJakartaSans-SemiBold.ttf'),
+    InterRegular: require('@/assets/fonts/Inter-Regular.ttf'),
+    InterMedium: require('@/assets/fonts/Inter-Medium.ttf'),
+  });
+  const hydrate = useTripStore((s) => s.hydrate);
+  const status = useTripStore((s) => s.status);
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
-
+  if (status === 'error')
+    return (
+      <View style={[ui.page, { justifyContent: 'center', padding: 24 }]}>
+        <EmptyState
+          icon="luggage"
+          title="Can’t open your trips"
+          detail="Check available storage on this device and try again."
+        >
+          <ActionButton label="Try again" onPress={hydrate} />
+        </EmptyState>
+      </View>
+    );
+  if ((!loaded && !fontError) || status !== 'ready') return <Loading />;
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
-        <AnimatedSplashOverlay />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            headerStyle: { backgroundColor: colors.background },
-            headerTintColor: colors.text,
-            contentStyle: { backgroundColor: colors.background },
-          }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="trip/new" options={{ headerShown: true, title: 'New trip' }} />
-          <Stack.Screen name="trip/[id]" options={{ headerShown: false }} />
-        </Stack>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <ThemeProvider value={theme}>
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          statusBarStyle: 'dark',
+          contentStyle: { backgroundColor: colors.canvas },
+        }}
+      />
+    </ThemeProvider>
   );
 }

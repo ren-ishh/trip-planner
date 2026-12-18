@@ -1,21 +1,77 @@
-import { Tabs, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
-
+import { Tabs, router, useLocalSearchParams } from 'expo-router';
+import { View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActionButton } from '@/components/ActionButton';
+import { EmptyState, IconButton, Tap, Txt, ui } from '@/components/Wayfinder';
+import { SegmentedTabs, TripContext } from '@/components/TripContext';
 import { useTripStore } from '@/store/tripStore';
+import { shortRange } from '@/utils/dateHelpers';
 
 export default function TripLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const selectTrip = useTripStore((state) => state.selectTrip);
-  const activeTrip = useTripStore((s) => s.activeTrip);
-
-  useEffect(() => {
-    if (id && activeTrip?.id !== id) void selectTrip(id);
-  }, [id, activeTrip?.id, selectTrip]);
-
+  const plan = useTripStore((s) => s.plans.find((p) => p.trip.id === id));
+  const { error, clear } = useTripStore();
+  function home() {
+    router.dismissTo('/');
+  }
+  if (!plan)
+    return (
+      <SafeAreaView style={ui.page}>
+        <EmptyState
+          icon="luggage"
+          title="Trip unavailable"
+          detail="This trip isn’t saved on this device."
+        >
+          <ActionButton label="My Trips" onPress={home} />
+        </EmptyState>
+      </SafeAreaView>
+    );
+  const { trip } = plan;
   return (
-    <Tabs screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="places" options={{ title: 'Places' }} />
-      <Tabs.Screen name="timeline" options={{ title: 'Timeline' }} />
-    </Tabs>
+    <TripContext.Provider value={plan}>
+      <SafeAreaView style={ui.page}>
+        <View
+          style={[ui.row, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16, gap: 12 }]}
+        >
+          <IconButton name="arrow_back" label="My Trips" onPress={home} />
+          <View style={[ui.flex, { gap: 3 }]}>
+            <Txt kind="headlineMd" numberOfLines={1}>
+              {trip.title}
+            </Txt>
+            <Txt kind="labelSm">
+              {shortRange(trip.startDate, trip.endDate)} ·{' '}
+              <Txt kind="labelSm" style={ui.sage}>
+                Saved offline
+              </Txt>
+            </Txt>
+          </View>
+          <IconButton
+            plain
+            name="edit"
+            label="Edit trip"
+            onPress={() => router.push({ pathname: '/trip/new', params: { edit: id } })}
+          />
+        </View>
+        {error && (
+          <Tap style={{ marginHorizontal: 20 }} onPress={clear}>
+            <Txt style={ui.accent}>{error}</Txt>
+          </Tap>
+        )}
+        <Tabs
+          backBehavior="none"
+          screenOptions={{ headerShown: false, tabBarPosition: 'top', sceneStyle: ui.page }}
+          tabBar={({ state, navigateToTab }) => (
+            <SegmentedTabs
+              active={state.index}
+              select={(i) => navigateToTab(state.routes[i].key)}
+            />
+          )}
+        >
+          <Tabs.Screen name="places" />
+          <Tabs.Screen name="timeline" />
+          <Tabs.Screen name="map" />
+        </Tabs>
+      </SafeAreaView>
+    </TripContext.Provider>
   );
 }

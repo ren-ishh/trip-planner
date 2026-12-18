@@ -1,70 +1,70 @@
-import * as Shared from '@trip/shared';
-
-import { ApiRequestError, apiGet, isAbortError, type ApiParams } from '@/services/api';
+import { PlacesResponse, type Destination, type Place } from '@trip/shared';
+import { useEffect, useState } from 'react';
+import { haversineKm } from '@trip/optimizer';
+import { apiGet, getApiBaseUrl } from './api';
 import { cachePlaces, getCachedPlaces } from '@/storage/sqlite';
+import type { Stop } from '@/store/plan';
 
-/**
- * Places are read through the API proxy (no Google keys in the app). Results
- * are cached locally so a dead connection doesn't leave the user with a blank
- * screen. Cache TTL is deliberately short; check Google's caching terms before
- * extending it.
- */
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-function nearKey(near?: Shared.LatLng): string {
-  if (!near) return 'any';
-  return `${near.lat.toFixed(2)},${near.lng.toFixed(2)}`;
+export type Choice = { place: Stop; destination: Destination };
+type Source = 'loading' | 'live' | 'cached' | 'offline';
+type Result = { places: Place[]; source: Source };
+const week = 7 * 24 * 60 * 60 * 1000;
+function cacheKey(d: Destination, q: string) {
+  return JSON.stringify([getApiBaseUrl(), d.name, d.location.lat, d.location.lng, q.toLowerCase()]);
 }
 
-export async function searchPlaces(
-  query: string,
-  near?: Shared.LatLng,
-  signal?: AbortSignal
-): Promise<Shared.PlacesResponse> {
-  const q = query.trim();
-  if (q.length < 2) {
-    throw new ApiRequestError('invalid_query', 'Type at least 2 characters to search.');
-  }
-
-  const params: ApiParams = { q, lat: near?.lat, lng: near?.lng };
-  return fetchPlaces('/places/search', params, `search:${q.toLowerCase()}:${nearKey(near)}`, signal);
-}
-
-export async function topPlaces(
-  city: string,
-  near?: Shared.LatLng,
-  signal?: AbortSignal
-): Promise<Shared.PlacesResponse> {
-  const trimmed = city.trim();
-  if (!trimmed) {
-    throw new ApiRequestError('invalid_query', 'Pick a destination first.');
-  }
-
-  const params: ApiParams = { city: trimmed, lat: near?.lat, lng: near?.lng };
-  return fetchPlaces('/places/top', params, `top:${trimmed.toLowerCase()}:${nearKey(near)}`, signal);
-}
-
-async function fetchPlaces(
-  path: string,
-  params: ApiParams,
-  cacheKey: string,
-  signal?: AbortSignal
-): Promise<Shared.PlacesResponse> {
-  try {
-    const response = await apiGet(path, Shared.PlacesResponse, params, { signal });
-    if (response.places.length > 0) {
-      await cachePlaces(cacheKey, response.places).catch((error: unknown) => {
-        console.warn('[places] Could not write cache.', error);
-      });
+// Show the device cache immediately. A late request for a previous filter
+// must never replace the current results, even if cancellation races SQLite.
+export function useDiscovery(destinations: Destination[], query: string, city?: string) {
+  const [retry, setRetry] = useState(0);
+  const [results, setResults] = useState<Record<string, Result>>({});
+  const q = query.trim().length > 1 ? query.trim() : '';
+  const visible = destinations.filter((d) => !city || city === d.id);
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    // Only the active query belongs in memory. Previous queries live in SQLite.
+    setResults({});
+    for (const d of destinations) {
+      if (city && d.id !== city) continue;
+      const key = cacheKey(d, q);
+      function publish(places: Place[], source: Source) {
+        if (!signal.aborted) setResults((old) => ({ ...old, [key]: { places, source } }));
+      }
+      async function discover() {
+        const cached = await getCachedPlaces(key, week).catch(() => null);
+        if (signal.aborted) return;
+        publish(cached ?? [], cached?.length ? 'cached' : 'loading');
+        try {
+          const search = q.length >= 2;
+          const params = { ...d.location, ...(search ? { q } : { city: d.name }) };
+          const response = await apiGet(
+            search ? '/places/search' : '/places/top',
+            PlacesResponse,
+            params,
+            { signal }
+          );
+          if (signal.aborted) return;
+          // Guard against providers returning another city's results for a broad search.
+          const places = response.places.filter((p) => haversineKm(d.location, p.location) < 100);
+          publish(places, response.cached ? 'cached' : 'live');
+          // Never replay test fixtures after the server flag has been disabled.
+          if (!places.some((p) => p.source === 'fixture')) {
+            void cachePlaces(key, places).catch((error) =>
+              console.warn('Could not cache places', error)
+            );
+          }
+        } catch {
+          publish(cached ?? [], cached?.length ? 'cached' : 'offline');
+        }
+      }
+      void discover();
     }
-    return response;
-  } catch (error) {
-    if (isAbortError(error)) throw error;
-
-    const cached = await getCachedPlaces(cacheKey, CACHE_TTL_MS).catch(() => null);
-    if (cached && cached.length > 0) {
-      return { places: cached, cached: true };
-    }
-    throw error;
-  }
+    return () => controller.abort();
+  }, [destinations, q, city, retry]);
+  const choices: Choice[] = visible.flatMap((destination) =>
+    (results[cacheKey(destination, q)]?.places ?? []).map((place) => ({ destination, place }))
+  );
+  const states = visible.map((d) => results[cacheKey(d, q)]?.source ?? 'loading');
+  return { choices, states, refresh: () => setRetry((n) => n + 1) };
 }

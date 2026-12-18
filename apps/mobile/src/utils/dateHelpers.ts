@@ -80,3 +80,25 @@ export function formatDuration(minutes: number): string {
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return count === 1 ? `${count} ${singular}` : `${count} ${plural}`;
 }
+
+export function shortDate(value: string) {
+  const d = parseDateStr(value);
+  return MONTHS[d.getMonth()] + ' ' + d.getDate();
+}
+
+export function shortRange(start: string, end: string) {
+  const a = parseDateStr(start);
+  const b = parseDateStr(end);
+  if (start === end) return shortDate(start) + ', ' + a.getFullYear();
+  if (a.getFullYear() !== b.getFullYear())
+    return (
+      shortDate(start) + ', ' + a.getFullYear() + ' – ' + shortDate(end) + ', ' + b.getFullYear()
+    );
+  return (
+    shortDate(start) +
+    ' – ' +
+    (a.getMonth() === b.getMonth() ? b.getDate() : shortDate(end)) +
+    ', ' +
+    b.getFullYear()
+  );
+}

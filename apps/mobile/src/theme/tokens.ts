@@ -6,6 +6,7 @@ import type { TextStyle, ViewStyle } from 'react-native';
  */
 export const colors = {
   // Surfaces & canvas
+  scrim: 'rgba(22,21,20,0.36)',
   canvas: '#FAF8F5',
   onCanvas: '#161514',
   surface: '#FFFFFF',
@@ -41,21 +42,17 @@ export const colors = {
   alertBorder: '#EFE0CC',
 } as const;
 
-/**
- * Swap to loaded @expo-google-fonts names once font loading is wired in _layout.tsx:
- *   display: 'PlusJakartaSans_700Bold',
- *   body: 'Inter_400Regular',
- */
 export const fonts = {
-  display: undefined as string | undefined,
-  body: undefined as string | undefined,
+  display: 'JakartaBold',
+  semibold: 'JakartaSemi',
+  body: 'InterRegular',
+  medium: 'InterMedium',
 } as const;
 
 export const typography = {
   headlineLg: {
     fontFamily: fonts.display,
     fontSize: 30,
-    fontWeight: '700',
     lineHeight: 36,
     letterSpacing: -0.6,
     color: colors.onCanvas,
@@ -63,7 +60,6 @@ export const typography = {
   headlineLgMobile: {
     fontFamily: fonts.display,
     fontSize: 26,
-    fontWeight: '700',
     lineHeight: 32,
     letterSpacing: -0.5,
     color: colors.onCanvas,
@@ -71,15 +67,13 @@ export const typography = {
   headlineMd: {
     fontFamily: fonts.display,
     fontSize: 20,
-    fontWeight: '700',
     lineHeight: 26,
     letterSpacing: -0.3,
     color: colors.onSurface,
   },
   titleMd: {
-    fontFamily: fonts.display,
+    fontFamily: fonts.semibold,
     fontSize: 18,
-    fontWeight: '600',
     lineHeight: 24,
     letterSpacing: -0.25,
     color: colors.onSurface,
@@ -87,7 +81,6 @@ export const typography = {
   bodyLg: {
     fontFamily: fonts.body,
     fontSize: 16,
-    fontWeight: '400',
     lineHeight: 24,
     letterSpacing: 0,
     color: colors.onSurface,
@@ -95,7 +88,6 @@ export const typography = {
   bodyMd: {
     fontFamily: fonts.body,
     fontSize: 14,
-    fontWeight: '400',
     lineHeight: 20,
     letterSpacing: 0,
     color: colors.onSurface,
@@ -103,31 +95,27 @@ export const typography = {
   bodySm: {
     fontFamily: fonts.body,
     fontSize: 13,
-    fontWeight: '400',
     lineHeight: 18,
     letterSpacing: 0,
     color: colors.onSurfaceMuted,
   },
   labelLg: {
-    fontFamily: fonts.display,
+    fontFamily: fonts.semibold,
     fontSize: 15,
-    fontWeight: '600',
     lineHeight: 20,
     letterSpacing: -0.1,
     color: colors.onSurface,
   },
   labelMd: {
-    fontFamily: fonts.body,
+    fontFamily: fonts.medium,
     fontSize: 13,
-    fontWeight: '500',
     lineHeight: 18,
     letterSpacing: 0,
     color: colors.onSurface,
   },
   labelSm: {
-    fontFamily: fonts.body,
+    fontFamily: fonts.medium,
     fontSize: 12,
-    fontWeight: '500',
     lineHeight: 16,
     letterSpacing: 0.1,
     color: colors.onSurfaceMuted,

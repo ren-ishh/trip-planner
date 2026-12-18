@@ -1,74 +1,45 @@
-import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { ActivityIndicator } from 'react-native';
+import { colors as c, radius, touchTarget } from '@/theme/tokens';
+import { Icon, Tap, Txt, type IconName } from './Wayfinder';
 
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-
-import { ThemedText } from './themed-text';
-
-export type ActionButtonProps = {
+type Props = {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary';
-  disabled?: boolean;
+  secondary?: boolean;
   loading?: boolean;
-  compact?: boolean;
+  disabled?: boolean;
+  icon?: IconName;
+  end?: IconName;
 };
-
-export function ActionButton({
-  label,
-  onPress,
-  variant = 'primary',
-  disabled = false,
-  loading = false,
-  compact = false,
-}: ActionButtonProps) {
-  const theme = useTheme();
-  const isPrimary = variant === 'primary';
-  const inactive = disabled || loading;
-
+export function ActionButton({ label, onPress, secondary, loading, disabled, icon, end }: Props) {
+  const color = secondary ? c.primary : c.onPrimary;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: inactive, busy: loading }}
-      disabled={inactive}
+    <Tap
+      accessibilityLabel={label}
+      disabled={disabled || loading}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.base,
-        compact && styles.compact,
-        { backgroundColor: isPrimary ? theme.accent : theme.backgroundElement },
-        inactive && styles.inactive,
-        pressed && !inactive && styles.pressed,
-      ]}>
+      style={{
+        borderRadius: radius.full,
+        backgroundColor: secondary ? c.surface : c.primary,
+        borderWidth: 1,
+        borderColor: secondary ? c.borderSubtle : c.primary,
+        alignItems: 'center',
+        flexDirection: 'row',
+        minHeight: touchTarget.primaryButtonHeight,
+        gap: 8,
+        paddingHorizontal: 18,
+        paddingVertical: 10,
+      }}
+    >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? theme.onAccent : theme.text} />
+        <ActivityIndicator color={color} />
       ) : (
-        <ThemedText
-          type={compact ? 'smallBold' : 'default'}
-          style={{ color: isPrimary ? theme.onAccent : theme.text }}>
-          {label}
-        </ThemedText>
+        icon && <Icon name={icon} color={color} size={20} />
       )}
-    </Pressable>
+      <Txt kind="labelLg" style={{ color, textAlign: 'center', flexShrink: 1 }}>
+        {label}
+      </Txt>
+      {end && <Icon name={end} color={color} size={19} />}
+    </Tap>
   );
 }
-
-const styles = StyleSheet.create({
-  base: {
-    minHeight: 48,
-    borderRadius: Spacing.three,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  compact: {
-    minHeight: 36,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.two,
-  },
-  inactive: {
-    opacity: 0.45,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-});
