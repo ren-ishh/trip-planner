@@ -17,6 +17,7 @@ type State = {
   select: (id: string, destinationId: string, place: Stop) => Promise<boolean>;
   toggle: (id: string, itemId: string) => Promise<boolean>;
   optimize: (id: string) => Promise<boolean>;
+  restoreCopy: (source: Plan) => Promise<boolean>;
   clear: () => void;
 };
 
@@ -95,6 +96,21 @@ export const useTripStore = create<State>((set, get) => {
         const plan = { trip, items, summary: null };
         await persist(old?.summary && items.length ? optimizePlan(plan) : plan, old);
       }),
+    restoreCopy: (source) => run(async () => {
+      const id = randomUUID();
+      const ids = new Map(source.trip.destinations.map((d) => [d.id, randomUUID()]));
+      const trip = Trip.parse({
+        ...source.trip, id, title: source.trip.title + ' (restored)',
+        ownerId: await getCurrentUserId(), updatedAt: new Date().toISOString(),
+        destinations: source.trip.destinations.map((d) => ({ ...d, id: ids.get(d.id) })),
+      });
+      const items = source.items.map((item) => {
+        const destinationId = ids.get(item.destinationId);
+        if (!destinationId) throw new Error('Missing destination');
+        return { ...item, id: randomUUID(), tripId: id, destinationId, updatedAt: trip.updatedAt };
+      });
+      await persist({ trip, items, summary: source.summary });
+    }),
     remove: (id) =>
       run(async () => {
         await db.deleteTrip(id);

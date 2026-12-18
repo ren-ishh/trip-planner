@@ -52,7 +52,7 @@ export function useDiscovery(destinations: Destination[], query: string, city?: 
           if (signal.aborted) return;
           // Guard against providers returning another city's results for a broad search.
           const places = response.places.filter((p) => haversineKm(d.location, p.location) < 100);
-          publish(places, response.cached ? 'cached' : 'live');
+          publish(places, 'live');
           // Never replay test fixtures after the server flag has been disabled.
           if (!places.some((p) => p.source === 'fixture')) {
             void cachePlaces(key, places).catch((error) =>

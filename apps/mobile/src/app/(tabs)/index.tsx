@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { BackupSheet } from '@/components/BackupSheet';
 import { router } from 'expo-router';
 import { Alert, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -144,6 +146,7 @@ function FirstTrip() {
 }
 
 export default function Trips() {
+  const [backup, setBackup] = useState(false);
   const { plans, error, clear } = useTripStore();
   return (
     <SafeAreaView style={ui.page} edges={['top']}>
@@ -152,7 +155,9 @@ export default function Trips() {
           <Txt kind="headlineLg" style={ui.flex}>
             My Trips
           </Txt>
-          <StatusPill label="Offline ready" />
+          <Tap onPress={() => setBackup(true)} style={{ paddingVertical: 12 }}>
+            <Txt kind="labelLg" style={ui.accent}>Cloud backup</Txt>
+          </Tap>
         </View>
         {error && (
           <Tap onPress={clear}>
@@ -170,6 +175,7 @@ export default function Trips() {
           <ActionButton label="New Trip" icon="add" onPress={() => router.push('/trip/new')} />
         </View>
       )}
+      {backup && <BackupSheet close={() => setBackup(false)} />}
     </SafeAreaView>
   );
 }

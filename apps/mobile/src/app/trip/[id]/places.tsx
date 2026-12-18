@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Keyboard, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Keyboard, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTripStore } from '@/store/tripStore';
 import { useDiscovery, type Choice } from '@/services/places';
@@ -13,7 +13,7 @@ import { Chip, EmptyState, Icon, IconButton, Tap, Txt, ui } from '@/components/W
 import { colors as c } from '@/theme/tokens';
 import { pluralize } from '@/utils/dateHelpers';
 
-const filters = ['Top Rated', 'Heritage', 'Food', 'Nature', 'Selected'];
+const filters = ['Heritage', 'Food', 'Nature', 'Selected'];
 function keyFor({ place, destination }: Choice) {
   return destination.id + ':' + place.id;
 }
@@ -55,8 +55,7 @@ export default function Places() {
       !(term.length >= 2 && choices.includes(choice))
     )
       continue;
-    if (filter === 'Top Rated' && (place.rating ?? 0) < 4) continue;
-    if (filter === 'Heritage' && !/heritage|museum|landmark|historic|fort|palace/i.test(category))
+    if (filter === 'Heritage' && !/heritage|museum|landmark|historic|fort|palace|sights|castle/i.test(category))
       continue;
     if (filter === 'Food' && !/food|cafe|restaurant|bakery/i.test(category)) continue;
     if (filter === 'Nature' && !/nature|park|garden|hiking|beach/i.test(category)) continue;
@@ -76,7 +75,6 @@ export default function Places() {
     visible.set(keyFor(actual), actual);
   }
   const results = [...visible.values()];
-  if (filter === 'Top Rated') results.sort((a, b) => (b.place.rating ?? 0) - (a.place.rating ?? 0));
   const offline = states.includes('offline');
   const cached = states.includes('cached');
   const loading = states.includes('loading');
@@ -145,6 +143,14 @@ export default function Places() {
                 </Txt>
               </Tap>
             </View>
+            {results.some(({ place }) => place.source === 'osm') && (
+              <View style={ui.wrap}>
+                <Txt kind="labelSm" accessibilityRole="link" style={ui.accent}
+                  onPress={() => Linking.openURL('https://www.geoapify.com/')}>Powered by Geoapify</Txt>
+                <Txt kind="labelSm" accessibilityRole="link" style={ui.accent}
+                  onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}> © OpenStreetMap contributors</Txt>
+              </View>
+            )}
             {offline || cached ? (
               <View style={styles.banner}>
                 <Icon name="wifi_off" size={18} color={c.onSurfaceMuted} />
@@ -169,9 +175,7 @@ export default function Places() {
             icon="search"
             title={loading ? 'Checking for places…' : 'No matching places'}
             detail={
-              filter === 'Top Rated'
-                ? 'Only places with a rating of 4 or more appear here.'
-                : 'Try a different filter or add your own place.'
+              'Try a different filter or add your own place.'
             }
           />
         }
