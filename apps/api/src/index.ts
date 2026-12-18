@@ -1,4 +1,5 @@
 import { ApiError, Place, PlacesResponse } from '@trip/shared'
+import { OsmProvider } from './osm'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { z } from 'zod'
@@ -7,6 +8,7 @@ type PlaceData = z.infer<typeof Place>
 type ProviderQuery = { lat: number; lng: number }
 
 export interface PlacesProvider {
+  cached?: boolean
   search(query: ProviderQuery & { q: string }): Promise<PlaceData[]>
   top(query: ProviderQuery & { city: string }): Promise<PlaceData[]>
 }
@@ -54,15 +56,15 @@ export class FixtureProvider implements PlacesProvider {
 }
 
 export const PlaceSearchQuery = z.object({
-  q: z.string().trim().min(1),
-  lat: z.coerce.number().min(-90).max(90),
-  lng: z.coerce.number().min(-180).max(180),
+  q: z.string().trim().min(1).max(100),
+  lat: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-90).max(90)),
+  lng: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-180).max(180)),
 })
 
 export const PlaceTopQuery = z.object({
-  city: z.string().trim().min(1),
-  lat: z.coerce.number().min(-90).max(90),
-  lng: z.coerce.number().min(-180).max(180),
+  city: z.string().trim().min(1).max(100),
+  lat: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-90).max(90)),
+  lng: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-180).max(180)),
 })
 
 export const errorBody = (code: string, message: string) =>
@@ -98,34 +100,27 @@ app.notFound((c) => c.json(errorBody('NOT_FOUND', 'Route not found'), 404))
 
 app.get('/health', (c) => c.json({ ok: true as const }))
 
-const getProvider = (name: string | undefined): PlacesProvider | null =>
-  name === 'fixture' ? new FixtureProvider() : null
-
-placesApp.get('/places/search', async (c) => {
-  const parsed = PlaceSearchQuery.safeParse(c.req.query())
-  if (!parsed.success) {
-    return c.json(errorBody('INVALID_QUERY', 'Expected q, lat, and lng query parameters'), 400)
-  }
-
-  const provider = getProvider(c.env.PLACES_PROVIDER)
-  if (!provider) return c.json(errorBody('PLACES_UNAVAILABLE', 'Places provider is not configured'), 503)
-
-  const response = PlacesResponse.parse({ places: await provider.search(parsed.data), cached: false })
-  return c.json(response)
+placesApp.use('*', async (c, next) => {
+  c.header('X-Attribution', 'Geoapify | (c) OpenStreetMap contributors, ODbL')
+  await next()
 })
 
-placesApp.get('/places/top', async (c) => {
-  const parsed = PlaceTopQuery.safeParse(c.req.query())
-  if (!parsed.success) {
-    return c.json(errorBody('INVALID_QUERY', 'Expected city, lat, and lng query parameters'), 400)
-  }
-
-  const provider = getProvider(c.env.PLACES_PROVIDER)
-  if (!provider) return c.json(errorBody('PLACES_UNAVAILABLE', 'Places provider is not configured'), 503)
-
-  const response = PlacesResponse.parse({ places: await provider.top(parsed.data), cached: false })
-  return c.json(response)
-})
+for (const path of ['/places/search', '/places/top']) {
+  placesApp.get(path, async (c) => {
+    const query = (path.endsWith('search') ? PlaceSearchQuery : PlaceTopQuery).safeParse(c.req.query())
+    if (!query.success) return c.json(errorBody('INVALID_QUERY', 'Invalid place query'), 400)
+    const { PLACES_PROVIDER, GEOAPIFY_KEY }: { PLACES_PROVIDER: string; GEOAPIFY_KEY?: string } = c.env
+    const provider: PlacesProvider | null = PLACES_PROVIDER === 'fixture' ? new FixtureProvider()
+      : PLACES_PROVIDER === 'osm' && GEOAPIFY_KEY ? new OsmProvider(GEOAPIFY_KEY, c.req.url) : null
+    if (!provider) return c.json(errorBody('PLACES_UNAVAILABLE', 'Places provider is not configured'), 503)
+    try {
+      const places = 'q' in query.data ? await provider.search(query.data) : await provider.top(query.data)
+      return c.json(PlacesResponse.parse({ places, cached: provider.cached ?? false }))
+    } catch {
+      return c.json(errorBody('PLACES_UNAVAILABLE', 'Places are temporarily unavailable'), 503)
+    }
+  })
+}
 
 app.route('/', placesApp)
 

@@ -12,7 +12,8 @@ export default defineConfig({
       // MY_KV: bindings.kv(),
       // MY_DB: bindings.d1(),
       // MY_BUCKET: bindings.r2(),
-      PLACES_PROVIDER: bindings.text(''),
+      PLACES_PROVIDER: bindings.text('osm'),
+      GEOAPIFY_KEY: bindings.secret(),
     }
   }
 })
