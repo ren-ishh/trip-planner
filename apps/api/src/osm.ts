@@ -22,7 +22,7 @@ export class OsmProvider implements PlacesProvider {
   private async lookup({ lat, lng }: Point, term: string) {
     // Round to a neighbourhood. Never put credentials in the cache key.
     const center = [lng.toFixed(3), lat.toFixed(3)].join(',')
-    const url = new URL('/_places/v1', this.origin)
+    const url = new URL('/_places/v2', this.origin)
     url.search = new URLSearchParams({ center, term }).toString()
     const cache = typeof caches === 'undefined' ? undefined : caches.default
     const hit = await cache?.match(url.href).catch(() => undefined)
@@ -57,9 +57,9 @@ export class OsmProvider implements PlacesProvider {
     })
     if (term) params.set('name', term)
     const res = await fetch('https://api.geoapify.com/v2/places?' + params, {
-      signal: AbortSignal.timeout(5500), redirect: 'error',
+      signal: AbortSignal.timeout(5500), redirect: 'manual',
     })
-    if (!res.ok) throw new Error('Places unavailable')
+    if (!res.ok) throw new Error('provider-' + res.status)
     const { features } = response.parse(await res.json())
     const unique = new Map<string, Place>()
     for (const item of features) {
@@ -67,8 +67,10 @@ export class OsmProvider implements PlacesProvider {
       if (!parsed.success) continue
       const p = parsed.data
       const category = p.categories.filter(c => /^(tourism|entertainment|catering|commercial|religion|leisure)/.test(c)).sort((a,b) => b.length - a.length)[0]
+      const name = p.name.toLowerCase()
+      if (unique.has(name)) continue
       const id = 'osm:' + p.place_id
-      unique.set(id, Place.parse({
+      unique.set(name, Place.parse({
         id, name: p.name, location: { lat: p.lat, lng: p.lon }, source: 'osm',
         category: category?.replaceAll('.', '_') ?? null,
         durationMin: category?.includes('museum') ? 90 : 45,

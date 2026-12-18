@@ -1,0 +1,4 @@
+project_id = "trip-planner"
+
+[auth]
+site_url = "https://api.renish474.workers.dev/cloud/confirmed"

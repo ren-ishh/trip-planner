@@ -117,7 +117,10 @@ for (const path of ['/places/search', '/places/top']) {
     try {
       const places = 'q' in query.data ? await provider.search(query.data) : await provider.top(query.data)
       return c.json(PlacesResponse.parse({ places, cached: provider.cached ?? false }))
-    } catch {
+    } catch (e) {
+      const reason = e instanceof Error && /^provider-\d{3}$/.test(e.message) ? e.message
+        : e instanceof z.ZodError ? 'schema' : e instanceof TypeError ? 'request' : 'unavailable'
+      c.header('X-Places-Status', reason)
       return c.json(errorBody('PLACES_UNAVAILABLE', 'Places are temporarily unavailable'), 503)
     }
   })

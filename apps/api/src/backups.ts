@@ -27,6 +27,24 @@ cloud.use('*', async (c, next) => {
 cloud.use('*', bodyLimit({ maxSize: 900000, onError: c => c.json(issue('LIMIT', 'Backup exceeds 900 KB.'), 413) }))
 cloud.onError((_e, c) => c.json(issue('UNAVAILABLE', 'Could not reach cloud backup.'), 503))
 
+// Supabase returns credentials in the URL fragment. Remove it immediately.
+cloud.get('/confirmed', c => {
+  c.header('Referrer-Policy', 'no-referrer')
+  c.header('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+  return c.html(`<!doctype html><html lang="en"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Trip Planner</title>
+    <body style="font:18px/1.5 system-ui;background:#faf8f5;color:#161514;margin:15vh auto;padding:24px;max-width:440px">
+    <strong style="color:#a94425">Trip Planner</strong>
+    <h1>Cloud backup</h1><p>Return to Trip Planner and sign in under My Trips → Cloud backup.</p>
+    <script>
+      const params = new URLSearchParams(location.hash.slice(1));
+      history.replaceState(null, '', location.pathname);
+      if (params.has('error')) document.querySelector('p').textContent = 'This link is invalid or expired. Request a new confirmation from Trip Planner.';
+      if (params.has('access_token')) document.querySelector('h1').textContent = 'Email confirmed';
+    </script></body></html>`)
+})
+
 cloud.post('/auth/:action', async c => {
   const action = c.req.param('action')
   const auth = z.object({ email: z.string().email().max(254), password: z.string().min(8).max(128) })
