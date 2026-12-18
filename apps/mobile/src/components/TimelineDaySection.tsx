@@ -35,9 +35,11 @@ export function RemoveStop({ item }: { item: Item }) {
 export function TimelineDaySection({
   stops,
   date,
+  edit,
 }: {
   stops: ReturnType<typeof dayStops>;
   date: string;
+  edit: (id: string) => void;
 }) {
   const { trip } = usePlan();
   const toggle = useTripStore((s) => s.toggle);
@@ -78,7 +80,7 @@ export function TimelineDaySection({
               )}
               <View style={[ui.card, { padding: 13, paddingBottom: 0 }]}>
                 <View style={ui.row}>
-                  <Photo place={place} size={52} />
+                  <Photo place={place} city={city} size={52} />
                   <View style={[ui.flex, { gap: 4 }]}>
                     <Txt kind="labelLg" style={visited && ui.muted}>
                       {place.name}
@@ -121,6 +123,9 @@ export function TimelineDaySection({
                     <Txt kind="labelMd" style={visited && ui.sage}>
                       {visited ? 'Done' : 'Visited'}
                     </Txt>
+                  </Tap>
+                  <Tap accessibilityLabel={'Edit visit length for ' + place.name} onPress={() => edit(item.id)}>
+                    <Txt kind="labelMd" style={ui.accent}>Edit</Txt>
                   </Tap>
                   <RemoveStop item={item} />
                 </View>

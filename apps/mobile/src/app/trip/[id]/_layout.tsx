@@ -41,7 +41,7 @@ export default function TripLayout() {
             <Txt kind="labelSm">
               {shortRange(trip.startDate, trip.endDate)} ·{' '}
               <Txt kind="labelSm" style={ui.sage}>
-                Saved offline
+                Saved on device
               </Txt>
             </Txt>
           </View>

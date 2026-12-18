@@ -1,6 +1,7 @@
+import { haversineKm } from '@trip/optimizer';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Keyboard, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, Keyboard, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTripStore } from '@/store/tripStore';
 import { useDiscovery, type Choice } from '@/services/places';
@@ -13,7 +14,12 @@ import { Chip, EmptyState, Icon, IconButton, Tap, Txt, ui } from '@/components/W
 import { colors as c } from '@/theme/tokens';
 import { pluralize } from '@/utils/dateHelpers';
 
+function openCredit(url: string) {
+  void Linking.openURL(url).catch(() => Alert.alert('Could not open link', url));
+}
+
 const filters = ['Heritage', 'Food', 'Nature', 'Selected'];
+const normalized = (value: string) => value.toLowerCase().trim().replace(/\s+/g, ' ');
 function keyFor({ place, destination }: Choice) {
   return destination.id + ':' + place.id;
 }
@@ -35,16 +41,30 @@ export default function Places() {
     const choice = { destination, place: item.place };
     selected.set(keyFor(choice), choice);
   }
-  const guides = trip.destinations.flatMap((destination) =>
+  const guides = trip.destinations.filter((d) => !city || d.id === city).flatMap((destination) =>
     localGuide(destination.name).map((place) => ({ place, destination }))
   );
   const visible = new Map<string, Choice>();
   const names = new Set<string>();
   const term = input.toLowerCase().trim();
+  const waiting = query !== input.trim();
+  const live = waiting ? [] : choices;
+  const matches = new Set(live.map(keyFor));
+  // Keep the feature photos and planning notes for landmarks in the guide.
+  const featured = guides.map((guide) => {
+    const match = live.find((item) => item.destination.id === guide.destination.id &&
+      normalized(item.place.name) === normalized(guide.place.name) &&
+      haversineKm(item.place.location, guide.place.location) < 1);
+    if (!match) return guide;
+    return { ...match, place: { ...match.place, durationMin: guide.place.durationMin,
+      openingHours: match.place.openingHours ?? guide.place.openingHours,
+      category: guide.place.category } };
+  });
   const candidates =
     filter === 'Selected'
       ? [...selected.values()]
-      : [...(query === input.trim() ? choices : []), ...guides, ...selected.values()];
+      : term ? [...live, ...guides, ...selected.values()]
+      : [...featured.slice(0, 3), ...live, ...featured.slice(3), ...selected.values()];
   for (const choice of candidates) {
     const { place, destination } = choice;
     if (city && destination.id !== city) continue;
@@ -52,13 +72,14 @@ export default function Places() {
     if (
       term &&
       ![place.name, category, destination.name].join(' ').toLowerCase().includes(term) &&
-      !(term.length >= 2 && choices.includes(choice))
+      !(filter !== 'Selected' && term.length >= 2 && matches.has(keyFor(choice)))
     )
       continue;
+    if (filter === 'Top Rated' && (place.rating ?? 0) < 4) continue;
     if (filter === 'Heritage' && !/heritage|museum|landmark|historic|fort|palace|sights|castle/i.test(category))
       continue;
-    if (filter === 'Food' && !/food|cafe|restaurant|bakery/i.test(category)) continue;
-    if (filter === 'Nature' && !/nature|park|garden|hiking|beach/i.test(category)) continue;
+    if (filter === 'Food' && !/food|cafe|restaurant|bakery|catering/i.test(category + ' ' + place.name)) continue;
+    if (filter === 'Nature' && !/nature|park|garden|hiking|beach|lake|waterfall/i.test(category + ' ' + place.name)) continue;
     const name =
       place.source === 'custom' ? keyFor(choice) : destination.id + ':' + place.name.toLowerCase();
     if (names.has(name)) continue;
@@ -75,9 +96,12 @@ export default function Places() {
     visible.set(keyFor(actual), actual);
   }
   const results = [...visible.values()];
+  const hasRatings = [...live, ...selected.values()].some(({ place }) => place.rating !== null);
+  const chips = hasRatings || filter === 'Top Rated' ? ['Top Rated', ...filters] : filters;
+  if (filter === 'Top Rated') results.sort((a, b) => (b.place.rating ?? 0) - (a.place.rating ?? 0));
   const offline = states.includes('offline');
   const cached = states.includes('cached');
-  const loading = states.includes('loading');
+  const loading = waiting || states.includes('loading') || states.includes('refreshing');
   const go = async () => {
     Keyboard.dismiss();
     if (await optimize(trip.id))
@@ -109,7 +133,7 @@ export default function Places() {
               onPress={() => setCity(d.id === city ? undefined : d.id)}
             />
           ))}
-          {filters.map((f) => (
+          {chips.map((f) => (
             <Chip
               key={f}
               label={f}
@@ -120,8 +144,10 @@ export default function Places() {
         </ScrollView>
       </View>
       <FlatList
-        key={(city ?? '') + filter}
+        key={(city ?? '') + filter + query}
         data={results}
+        onRefresh={refresh}
+        refreshing={filter !== 'Selected' && states.includes('refreshing')}
         keyExtractor={keyFor}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -146,26 +172,26 @@ export default function Places() {
             {results.some(({ place }) => place.source === 'osm') && (
               <View style={ui.wrap}>
                 <Txt kind="labelSm" accessibilityRole="link" style={ui.accent}
-                  onPress={() => Linking.openURL('https://www.geoapify.com/')}>Powered by Geoapify</Txt>
+                  onPress={() => openCredit('https://www.geoapify.com/')}>Powered by Geoapify</Txt>
                 <Txt kind="labelSm" accessibilityRole="link" style={ui.accent}
-                  onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}> © OpenStreetMap contributors</Txt>
+                  onPress={() => openCredit('https://www.openstreetmap.org/copyright')}> © OpenStreetMap contributors</Txt>
               </View>
             )}
-            {offline || cached ? (
+            {filter === 'Selected' ? null : offline || cached ? (
               <View style={styles.banner}>
                 <Icon name="wifi_off" size={18} color={c.onSurfaceMuted} />
                 <Txt kind="bodySm" style={ui.flex}>
                   {cached
-                    ? 'Showing saved results and the offline guide.'
-                    : 'Live search unavailable. Using the offline guide.'}
+                    ? 'Showing saved results where live search is unavailable.'
+                    : 'Some live results are unavailable. You can still add places.'}
                 </Txt>
                 <IconButton name="refresh" label="Retry live search" plain onPress={refresh} />
               </View>
             ) : (
-              <Txt kind="bodySm">
-                {loading
-                  ? 'Offline guide · Checking for more places…'
-                  : 'Offline guide and search results'}
+              <Txt kind="bodySm" accessibilityLiveRegion="polite">
+                {loading ? 'Finding places…' : live.length
+                  ? pluralize(results.length, 'place') + ' · Live results and local guide'
+                  : results.length ? 'From your guide and saved places' : 'No live matches'}
               </Txt>
             )}
           </View>
@@ -173,9 +199,11 @@ export default function Places() {
         ListEmptyComponent={
           <EmptyState
             icon="search"
-            title={loading ? 'Checking for places…' : 'No matching places'}
+            title={loading && filter !== 'Selected' ? 'Checking for places…' : 'No matching places'}
             detail={
-              'Try a different filter or add your own place.'
+              loading && filter !== 'Selected' ? 'Searching near your destinations.'
+                : filter === 'Selected' ? 'Tap + on a place to add it to this trip.'
+                : 'Try another name or add a custom place.'
             }
           />
         }

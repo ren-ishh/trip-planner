@@ -166,7 +166,7 @@ const guide: Record<string, Entry[]> = {
 };
 export function localGuide(city: string): Stop[] {
   const name = findCity(city)?.name ?? city;
-  return (guide[name] ?? []).map(([title, lat, lng, durationMin, category, open, close]) => ({
+  return (Object.hasOwn(guide, name) ? guide[name] : []).map(([title, lat, lng, durationMin, category, open, close]) => ({
     id: 'guide:' + name + ':' + title,
     name: title,
     location: { lat, lng },

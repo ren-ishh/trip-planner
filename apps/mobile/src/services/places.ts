@@ -1,4 +1,5 @@
 import { PlacesResponse, type Destination, type Place } from '@trip/shared';
+import { AppState } from 'react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { haversineKm } from '@trip/optimizer';
 import { apiGet, getApiBaseUrl } from './api';
@@ -6,7 +7,7 @@ import { cachePlaces, getCachedPlaces } from '@/storage/sqlite';
 import type { Stop } from '@/store/plan';
 
 export type Choice = { place: Stop; destination: Destination };
-type Source = 'loading' | 'live' | 'cached' | 'offline';
+type Source = 'refreshing' | 'loading' | 'live' | 'cached' | 'offline';
 type Result = { places: Place[]; source: Source };
 const week = 7 * 24 * 60 * 60 * 1000;
 function cacheKey(d: Destination, q: string) {
@@ -39,10 +40,14 @@ export function useDiscovery(destinations: Destination[], query: string, city?: 
       async function discover() {
         const cached = await getCachedPlaces(key, week).catch(() => null);
         if (signal.aborted) return;
-        publish(cached ?? [], cached?.length ? 'cached' : 'loading');
+        publish(cached ?? [], cached?.length ? 'refreshing' : 'loading');
         try {
           const search = q.length >= 2;
           const params = { ...d.location, ...(search ? { q } : { city: d.name }) };
+          // Spread requests for multi-city routes to respect the free provider quota.
+          const slot = city ? 0 : destinations.indexOf(d);
+          if (slot) await new Promise((resolve) => setTimeout(resolve, slot * 240));
+          if (signal.aborted) return;
           const response = await apiGet(
             search ? '/places/search' : '/places/top',
             PlacesResponse,
@@ -67,6 +72,12 @@ export function useDiscovery(destinations: Destination[], query: string, city?: 
     }
     return () => controller.abort();
   }, [request]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setRetry((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
   const choices: Choice[] = visible.flatMap((destination) =>
     (results[cacheKey(destination, q)]?.places ?? []).map((place) => ({ destination, place }))
   );

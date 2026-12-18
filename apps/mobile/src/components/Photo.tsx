@@ -1,3 +1,5 @@
+import { haversineKm } from '@trip/optimizer';
+import { localGuide } from '@/services/guide';
 import { useState } from 'react';
 import { Image, View } from 'react-native';
 import { photoUrl } from '@/services/api';
@@ -24,22 +26,26 @@ export function cover(city: string) {
   if (/mysuru|coorg|munnar|wayanad|ooty/i.test(city)) return require('@/assets/routes/coorg.jpg');
   return require('@/assets/routes/mountains.jpg');
 }
-export function Photo({ place, size = 88 }: { place: Stop; size?: number }) {
+export function Photo({ place, city, size = 88 }: { place: Stop; city?: string; size?: number }) {
   const [failed, setFailed] = useState<string>();
   const uri = photoUrl(place.photoRef, 300);
-  const source =
-    place.source === 'guide' ? pictures[place.name] : uri && failed !== uri ? { uri } : null;
+  const landmark = place.source === 'guide' ? place : city && place.source === 'osm'
+    ? localGuide(city).find((p) => p.name.toLowerCase() === place.name.toLowerCase() &&
+        haversineKm(p.location, place.location) < 1)
+    : undefined;
+  const source = uri && failed !== uri ? { uri } :
+    landmark && Object.hasOwn(pictures, landmark.name) ? pictures[landmark.name] : undefined;
   const style = { width: size, height: size, borderRadius: 12, backgroundColor: c.sand };
   if (source) return <Image source={source} style={style} onError={() => setFailed(uri ?? '')} />;
   return (
     <View style={[style, { alignItems: 'center', justifyContent: 'center' }]}>
       <Icon
         name={
-          place.category === 'Food'
+          /food|catering|restaurant|cafe/i.test(place.category ?? '')
             ? 'restaurant'
-            : place.category === 'Nature'
+            : /nature|park|garden/i.test(place.category ?? '')
               ? 'landscape'
-              : place.category === 'Heritage'
+              : /heritage|tourism|museum/i.test(place.category ?? '')
                 ? 'museum'
                 : 'location_on'
         }

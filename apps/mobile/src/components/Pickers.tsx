@@ -169,7 +169,7 @@ export function Calendar({
           ) : (
             <Tap
               key={i}
-              style={{ width: '14.285%', alignItems: 'center' }}
+              style={{ width: '14.285%', minWidth: 0, alignItems: 'center' }}
               accessibilityLabel={formatDateWithYear(date)}
               disabled={!!minimum && date < minimum}
               accessibilityState={{ selected }}

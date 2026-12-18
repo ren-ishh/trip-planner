@@ -15,6 +15,8 @@ export function PlaceCard({
   toggle: () => void;
 }) {
   const { place, destination } = choice;
+  const category = place.category?.replace(/^(tourism_sights_|tourism_|entertainment_|catering_)/, '')
+    .replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase()) || 'Place';
   const window = place.openingHours?.[0];
   const hours =
     window &&
@@ -34,7 +36,7 @@ export function PlaceCard({
       onPress={toggle}
       style={[ui.card, ui.row, { padding: 12, gap: 12 }]}
     >
-      <Photo place={place} />
+      <Photo place={place} city={destination.name} />
       <View style={[ui.flex, { gap: 4 }]}>
         <Txt kind="labelLg">{place.name}</Txt>
         <View style={[ui.wrap, { alignItems: 'center', columnGap: 4 }]}>
@@ -48,12 +50,13 @@ export function PlaceCard({
             </>
           )}
           <Txt kind="labelSm">
-            {place.category?.replaceAll('_', ' ') || 'Place'} · {destination.name}
+            {category} · {destination.name}
           </Txt>
         </View>
         <Txt kind="labelSm">
           {formatDuration(place.durationMin)} · {hours}
         </Txt>
+        {place.source === 'guide' && <Txt kind="labelSm" style={ui.accent}>Local guide</Txt>}
         {place.source === 'fixture' && (
           <Txt kind="labelSm" style={ui.accent}>
             Sample data

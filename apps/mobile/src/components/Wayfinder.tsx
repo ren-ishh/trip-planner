@@ -65,6 +65,7 @@ const symbols = {
   arrow_downward: 'arrow.down',
   groups: 'person.2',
   bookmark: 'bookmark',
+  share: 'square.and.arrow.up',
 } satisfies Partial<Record<AndroidSymbol, SFSymbol>>;
 export type IconName = keyof typeof symbols;
 
@@ -273,7 +274,7 @@ export const ui = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6 },
 });
 const styles = StyleSheet.create({
-  tap: { minHeight: 48, justifyContent: 'center' },
+  tap: { minHeight: 48, minWidth: 48, justifyContent: 'center' },
   icon: { width: 48, alignItems: 'center', borderRadius: radius.full },
   circle: { backgroundColor: c.surface, borderColor: c.borderSubtle, borderWidth: 1 },
   field: {
