@@ -1,0 +1,149 @@
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { useTripStore } from '../src/store/tripStore';
+import { signIn, saveBackup, useCloud, disconnect } from '../src/services/cloud';
+import { localGuide, routes } from '../src/services/guide';
+import { directionsLink, itineraryText } from '../src/services/itinerary';
+import { readPlans } from '../src/storage/sqlite';
+import { dayStops } from '../src/store/plan';
+import { getCurrentUserId } from '../src/services/identity';
+
+vi.mock('expo-crypto', () => ({ randomUUID: () => randomUUID() }));
+vi.mock('expo-secure-store', () => ({ isAvailableAsync: async () => false }));
+vi.mock('expo-sqlite', () => ({
+  openDatabaseAsync: async () => {
+    const db = new DatabaseSync(':memory:');
+    const adapter = {
+      execAsync: async sql => db.exec(sql),
+      getFirstAsync: async (sql, ...args) => db.prepare(sql).get(...args),
+      getAllAsync: async (sql, ...args) => db.prepare(sql).all(...args),
+      runAsync: async (sql, ...args) => db.prepare(sql).run(...args),
+      async withExclusiveTransactionAsync(fn) {
+        db.exec('BEGIN');
+        try {
+          await fn(adapter);
+          db.exec('COMMIT');
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+      },
+    };
+    return adapter;
+  },
+}));
+
+const state = useTripStore.getState;
+const latest = () => state().plans[0];
+beforeEach(async () => {
+  const route = routes[0];
+  const saved = await state().save({
+    id: randomUUID(), title: route.title, originName: route.origin.name, origin: route.origin.location,
+    startDate: '2026-12-20', endDate: '2026-12-24', status: 'draft', pace: 'balanced',
+    travelers: { adults: 2, children: 0, seniors: 1 },
+    destinations: route.stops.map((city, order) => ({ ...city, order, id: randomUUID(), nights: route.split[order] })),
+  });
+  expect(saved).toBe(true);
+});
+
+afterEach(async () => {
+  disconnect();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  for (const { trip } of state().plans) await state().remove(trip.id);
+});
+
+test('SQLite preserves visited state, edits, day order, overflow and independent restored copies', async () => {
+  const { id, destinations } = latest().trip;
+  const [a,b] = localGuide('Jaipur');
+  await Promise.all([a,b].map(p => state().select(id, destinations[0].id, p)));
+  await state().select(id, destinations[1].id, localGuide('Udaipur')[0]);
+  await state().optimize(id);
+  const [first, second] = latest().items;
+  await state().toggle(id, first.id);
+  await state().setVisitLength(id, second.id, 1440);
+  await state().setStatus(id, 'confirmed');
+  const { plans, unreadable } = await readPlans(await getCurrentUserId());
+  expect(unreadable).toBe(false);
+  expect(plans[0].summary).toEqual(latest().summary);
+  expect(plans[0].trip.status).toBe('confirmed');
+  expect(plans[0].items[0].visited).toBe(true);
+  expect(plans[0].items[1].dayIndex).toBe(5);
+  expect(dayStops(plans[0], 0)[0].item.place.name).toBe(a.name);
+  expect(itineraryText(plans[0])).toContain('Unscheduled');
+  expect(itineraryText(plans[0])).not.toContain(id);
+  expect(directionsLink(a.location)).toContain(encodeURIComponent(a.location.lat + ',' + a.location.lng));
+  await state().restoreCopy(plans[0]);
+  expect(latest().items[0].id).not.toBe(first.id);
+  expect(latest().items[0].destinationId).toBe(latest().trip.destinations[0].id);
+  await state().remove(id);
+  expect((await readPlans(await getCurrentUserId())).plans).toHaveLength(1);
+});
+
+async function connect() {
+  vi.useFakeTimers();
+  let remote = null;
+  const writes = [];
+  vi.stubGlobal('fetch', async (url, options) => {
+    if (url.endsWith('/login')) return Response.json({ token: 'session' });
+    if (options.method === 'PUT') {
+      writes.push(JSON.parse(options.body));
+      remote = { updated_at: new Date().toISOString(), plans: writes.at(-1) };
+    }
+    return Response.json(remote);
+  });
+  await signIn('login', 'example@example.com', 'not-a-real-password');
+  await saveBackup(true);
+  return { writes, conflict: () => { remote.updated_at = '2027-03-10T10:10:05.000Z'; } };
+}
+
+test('multiple edits coalesce and a newer remote snapshot pauses the next write', async () => {
+  const { writes, conflict } = await connect();
+  const id = latest().trip.id;
+  await state().setStatus(id, 'confirmed');
+  await state().setStatus(id, 'active');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(writes).toHaveLength(2);
+  expect(writes[1][0].trip.status).toBe('active');
+  conflict();
+  await state().setStatus(id, 'completed');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(writes).toHaveLength(2);
+  expect(useCloud.getState().automatic).toBe(false);
+  expect(useCloud.getState().message).toMatch(/changed/);
+});
+
+test('expired credentials stop backups without discarding local edits', async () => {
+  await connect();
+  vi.stubGlobal('fetch', async () => Response.json({error:{code:'AUTH',message:'Expired'}}, {status:401}));
+  await state().setStatus(latest().trip.id, 'active');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(useCloud.getState().email).toBe('');
+  expect(latest().trip.status).toBe('active');
+});
+
+test('deleting the last local trip preserves the recoverable cloud snapshot', async () => {
+  const { writes } = await connect();
+  await state().remove(latest().trip.id);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(writes).toHaveLength(1);
+  expect(useCloud.getState().automatic).toBe(false);
+});
+
+test('network interruption queues the most recent saved version and retries', async () => {
+  const { writes } = await connect();
+  const normal = global.fetch;
+  vi.stubGlobal('fetch', async () => { throw Error('offline'); });
+  await state().setStatus(latest().trip.id, 'active');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(useCloud.getState().pending).toBe(true);
+  vi.stubGlobal('fetch', normal);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(useCloud.getState().pending).toBe(false);
+  expect(writes.at(-1)[0].trip.status).toBe('active');
+});
+
+test('a custom city that shares an object property name has an empty local guide', () => {
+  expect(localGuide('constructor')).toEqual([]);
+});
