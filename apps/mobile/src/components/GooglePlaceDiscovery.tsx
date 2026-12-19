@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { FlatList, Linking, StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useRef, useState } from 'react';
+import { FlatList, Linking, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
 
 import { ActionButton } from '@/components/ActionButton';
 import { Chip, Field, Tap, Txt, ui } from '@/components/Wayfinder';
@@ -27,13 +27,13 @@ function SourceLink({ label, url }: { label: string; url?: string | null }) {
   );
 }
 
-function ResultCard({ place }: { place: GooglePlace }) {
+const ResultCard = memo(function ResultCard({ place }: { place: GooglePlace }) {
   const [photoState, setPhotoState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   const { photo } = place;
   return (
-    <View style={[ui.card, { marginBottom: 12, padding: 14, gap: 8 }]}>
-      <Txt kind="titleMd">{place.name}</Txt>
-      {place.category && <Txt kind="labelMd">{place.category}</Txt>}
+    <View style={[ui.card, styles.resultCard]}>
+      <Txt kind="titleMd" accessibilityRole="header">{place.name}</Txt>
+      {place.category && <Txt kind="labelSm" style={styles.category}>{place.category}</Txt>}
       {place.address && <Txt kind="bodySm">{place.address}</Txt>}
       <SourceLink label="Open place in Google Maps" url={place.googleMapsUri} />
       {place.attributions.map((item, index) => (
@@ -64,7 +64,9 @@ function ResultCard({ place }: { place: GooglePlace }) {
       ))}
     </View>
   );
-}
+});
+
+const renderResult: ListRenderItem<GooglePlace> = ({ item }) => <ResultCard place={item} />;
 
 export function GooglePlaceDiscovery({ initialCity }: { initialCity?: string }) {
   const [term, setTerm] = useState(initialCity ?? '');
@@ -123,8 +125,8 @@ export function GooglePlaceDiscovery({ initialCity }: { initialCity?: string }) 
     const clean = term.trim();
     if (clean.length >= 3) void request(filters[filter].prefix + clean);
   };
-  return (
-    <View style={[ui.flex, { paddingHorizontal: 20 }]}>
+  const header = (
+    <View style={styles.searchHeader}>
       <View style={{ gap: 8, marginBottom: 12 }}>
         <Field
           accessibilityLabel="Search Google Maps places"
@@ -143,43 +145,53 @@ export function GooglePlaceDiscovery({ initialCity }: { initialCity?: string }) 
         <ActionButton label="Search online" onPress={search} disabled={term.trim().length < 3 || busy} />
         <Txt kind="bodySm">Live results aren’t saved offline. Use the Places tab to save stops to a trip.</Txt>
       </View>
-      <View style={styles.googleSection}>
+      <View style={styles.resultsHeader}>
         <Text accessibilityLabel="Google Maps" style={styles.attribution}>Google Maps</Text>
-        {!!paging && <Txt kind="labelSm" style={{ marginBottom: 8 }}>Results for {paging.query}</Txt>}
-        <FlatList
-          data={results}
-          keyExtractor={(place) => generation + '/' + place.id}
-          renderItem={({ item }) => <ResultCard place={item} />}
-          initialNumToRender={4}
-          maxToRenderPerBatch={5}
-          windowSize={5}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <Txt kind="bodySm">{busy ? 'Searching…' : searched ? 'No places found. Try a different area or query.' : ''}</Txt>
-          }
-          ListFooterComponent={
-            <View style={{ marginBottom: 16, gap: 8 }}>
-              {!!error && <Txt kind="bodySm" accessibilityLiveRegion="polite">{error}</Txt>}
-              {paging?.next && paging.count < maxPages && (
-                <ActionButton secondary disabled={busy} label={busy ? 'Loading…' : 'Load more places'} onPress={() => void request(paging.query, true)} />
-              )}
-              {paging?.next && paging.count >= maxPages && (
-                <Txt kind="bodySm">Narrow your search to explore more places.</Txt>
-              )}
-              <View style={[ui.wrap, { gap: 8 }]}>
-                <SourceLink label="Google Maps Terms" url="https://www.google.com/help/terms_maps/" />
-                <SourceLink label="Google Privacy Policy" url="https://policies.google.com/privacy" />
-              </View>
-            </View>
-          }
-        />
+        {!!paging && <Txt kind="labelSm" style={ui.flex}>Results for {paging.query}</Txt>}
       </View>
     </View>
+  );
+
+  return (
+    <FlatList
+      style={ui.flex}
+      contentContainerStyle={[ui.content, { paddingTop: 4 }]}
+      data={results}
+      keyExtractor={(place) => generation + '/' + place.id}
+      renderItem={renderResult}
+      initialNumToRender={4}
+      maxToRenderPerBatch={5}
+      windowSize={5}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      ListHeaderComponent={header}
+      ListEmptyComponent={
+        <Txt kind="bodySm" accessibilityLiveRegion="polite">{busy ? 'Searching…' : searched ? 'No places found. Try a different area or query.' : error ? '' : 'Try a landmark, an address, or a category and city.'}</Txt>
+      }
+      ListFooterComponent={
+        <View style={{ marginBottom: 16, gap: 8 }}>
+          {!!error && <Txt kind="bodySm" accessibilityLiveRegion="polite">{error}</Txt>}
+          {paging?.next && paging.count < maxPages && (
+            <ActionButton secondary disabled={busy} label={busy ? 'Loading…' : 'Load more places'} onPress={() => void request(paging.query, true)} />
+          )}
+          {paging?.next && paging.count >= maxPages && (
+            <Txt kind="bodySm">Narrow your search to explore more places.</Txt>
+          )}
+          <View style={[ui.wrap, { gap: 8 }]}>
+            <SourceLink label="Google Maps Terms" url="https://www.google.com/help/terms_maps/" />
+            <SourceLink label="Google Privacy Policy" url="https://policies.google.com/privacy" />
+          </View>
+        </View>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  googleSection: { flex: 1, borderWidth: 1, borderColor: c.borderSubtle, borderRadius: 14, padding: 10 },
-  attribution: { color: '#5E5E5E', backgroundColor: '#FFFFFF', fontFamily: 'Roboto', fontSize: 12, fontWeight: '400', alignSelf: 'flex-start', marginBottom: 8, paddingHorizontal: 4, paddingVertical: 3 },
+  searchHeader: { gap: 4 },
+  resultsHeader: { ...ui.row, alignItems: 'center' },
+  resultCard: { padding: 14, gap: 8 },
+  category: { color: c.success, alignSelf: 'flex-start', backgroundColor: c.successTint, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  attribution: { color: '#5E5E5E', backgroundColor: '#FFFFFF', fontFamily: 'Roboto', fontSize: 12, fontWeight: '400', alignSelf: 'flex-start', paddingHorizontal: 4, paddingVertical: 3 },
   photo: { width: '100%', height: 185, borderRadius: 8, backgroundColor: c.sand },
 });
