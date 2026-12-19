@@ -20,7 +20,7 @@ export function ConnectionButton({ compact = false }: { compact?: boolean }) {
       ? colors.onSurfaceMuted
       : colors.accentText;
 
-  const label = online ? 'Online' : checking ? 'Checking' : 'Offline ready';
+  const label = online ? 'Online' : checking || status === 'Checking' ? 'Checking' : 'Retry connection';
 
   async function update() {
     setBusy(true);
