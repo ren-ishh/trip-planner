@@ -1,4 +1,4 @@
-import { drive, minute, segmentsFor, type Kit } from '../services/journey';
+import { timing, segmentsFor, type Kit } from '../services/journey';
 import {
   optimize,
   travelMinutes,
@@ -115,38 +115,37 @@ function availableSegments(plan: Plan) {
     const stop = route.find((s) => s.to.id === segment.destination.id)!;
     const leg = plan.kit?.legs[stop.id];
     const anchor = plan.kit?.stays[stop.to.id]?.location ?? segment.anchor;
-    if (!leg) return [{ ...segment, anchor }];
-    const depart = minute(leg.departure);
-    const arrival =
-      leg.mode === 'own_vehicle'
-        ? depart + drive(stop, leg).minutes
-        : leg.arrival
-          ? minute(leg.arrival) + (minute(leg.arrival) < depart ? 1440 : 0)
-          : depart;
-    const after = arrival - 1440 * (segment.offset - stop.day);
-    if (after <= segment.dayStartMin) return [{ ...segment, anchor }];
-    const first = Math.floor(after / 1440);
-    const start = Math.max(segment.dayStartMin, after % 1440);
+    const next = route[route.indexOf(stop) + 1];
+    const outbound = next && plan.kit?.legs[next.id];
+    const inbound = leg && timing(stop, leg);
+    const ready =
+      stop.day * 1440 + (inbound?.ready ?? (inbound ? inbound.leave + inbound.before : 0));
+    const leave = outbound ? next.day * 1440 + timing(next, outbound).leave : Infinity;
     const result: (typeof segment)[] = [];
-    if (first < segment.days && start < segment.dayEndMin) {
-      result.push({
-        ...segment,
-        anchor,
-        offset: segment.offset + first,
-        days: 1,
-        dayStartMin: start,
-        firstDayOfWeek: (segment.firstDayOfWeek + first) % 7,
-      });
+    for (let i = 0; i < segment.days; i++) {
+      const offset = segment.offset + i;
+      const dayStartMin = Math.max(segment.dayStartMin, ready - offset * 1440);
+      const dayEndMin = Math.min(segment.dayEndMin, leave - offset * 1440);
+      if (dayStartMin >= dayEndMin) continue;
+      const last = result.at(-1);
+      if (
+        last &&
+        last.offset + last.days === offset &&
+        last.dayStartMin === dayStartMin &&
+        last.dayEndMin === dayEndMin
+      )
+        last.days++;
+      else
+        result.push({
+          ...segment,
+          anchor,
+          offset,
+          days: 1,
+          dayStartMin,
+          dayEndMin,
+          firstDayOfWeek: (segment.firstDayOfWeek + i) % 7,
+        });
     }
-    const rest = first + 1;
-    if (rest < segment.days)
-      result.push({
-        ...segment,
-        anchor,
-        days: segment.days - rest,
-        offset: segment.offset + rest,
-        firstDayOfWeek: (segment.firstDayOfWeek + rest) % 7,
-      });
     return result;
   });
 }

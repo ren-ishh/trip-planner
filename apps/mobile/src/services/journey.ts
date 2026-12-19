@@ -45,6 +45,19 @@ export const kitSchema = z.object({
   pins: z
     .record(z.string(), z.object({ date: DateStr, start: z.number().min(0).lt(1440) }))
     .optional(),
+  // Local only. Never nest a reference under a backed-up leg or stay.
+  bookings: z
+    .record(
+      z.string(),
+      z.object({
+        state: z.enum(['pending', 'booked']),
+        label: z.string(),
+        date: DateStr,
+        mode: TransportMode.optional(),
+        reference: z.string().max(100).optional(),
+      }),
+    )
+    .optional(),
   packedAt: z.string().optional(),
 });
 export type Leg = z.infer<typeof legSchema>;
@@ -104,6 +117,66 @@ export function drive(segment: Segment, leg: Leg) {
   return { km, fuel, minutes, cost: Math.round(fuel * leg.price + (leg.toll ?? 0)) };
 }
 
+const allowances = {
+  own_vehicle: [0, 0],
+  train: [30, 15],
+  flight: [120, 45],
+  bus: [20, 10],
+} as const;
+
+// Planning estimates in local minutes from the departure date. A missing
+// arrival must never generate a fictional service duration.
+export function timing(s: Segment, leg: Leg) {
+  const [before, after] = allowances[leg.mode];
+  const depart = minute(leg.departure);
+  const arrival =
+    leg.mode === 'own_vehicle'
+      ? depart + drive(s, leg).minutes
+      : leg.arrival
+        ? minute(leg.arrival) + (minute(leg.arrival) < depart ? 1440 : 0)
+        : null;
+  const ready = arrival === null ? null : arrival + after;
+  const nightsInTransit = Math.floor((arrival ?? depart) / 1440);
+  return {
+    before,
+    after,
+    arrival,
+    ready,
+    leave: depart - before,
+    total: ready === null ? null : ready - depart + before,
+    nightsInTransit,
+    nights: Math.max(0, s.to.nights - nightsInTransit),
+    checkIn: addDays(s.date, nightsInTransit),
+  };
+}
+
+export function beginBooking(k: Kit, s: Segment, kind: 'stay' | 'leg', leg: Leg): Kit {
+  const stay = kind === 'stay';
+  const parent = stay ? 'stay/' + s.to.id : 'leg/' + s.id;
+  const label = stay
+    ? 'Stay · ' + s.to.name
+    : modes[leg.mode] + ' · ' + s.from.name + ' → ' + s.to.name;
+  const date = stay ? timing(s, leg).checkIn : s.date;
+  const record = k.bookings?.[parent];
+  // A second price check must never downgrade a confirmed booking.
+  return {
+    ...k,
+    legs: stay || record?.state === 'booked' ? k.legs : { ...k.legs, [s.id]: leg },
+    bookings: {
+      ...k.bookings,
+      [parent]:
+        record?.state === 'booked'
+          ? record
+          : {
+              label,
+              date,
+              mode: stay ? undefined : leg.mode,
+              state: 'pending',
+            },
+    },
+  };
+}
+
 export function centrality(hotel: LatLng, places: LatLng[]) {
   if (!places.length) return null;
   const km = places.reduce((sum, point) => sum + haversineKm(hotel, point), 0) / places.length;
@@ -138,7 +211,9 @@ export function booking(kind: keyof typeof templates, s: Segment, leg: Leg, name
     date:
       kind === 'bus'
         ? [s.date.slice(8), shortDate(s.date).slice(0, 3), s.date.slice(0, 4)].join('-')
-        : s.date,
+        : kind === 'stay'
+          ? timing(s, leg).checkIn
+          : s.date,
     end: s.end,
     query:
       kind === 'flight'
@@ -192,15 +267,16 @@ export function trains(s: Segment) {
 export function travelEvents(plan: Plan, day: number) {
   const events: { time: string; title: string; detail: string; point?: LatLng; parent: string }[] =
     [];
-  for (const s of segmentsFor(plan.trip).filter((s) => s.day === day)) {
+  for (const s of segmentsFor(plan.trip)) {
     const leg = plan.kit?.legs[s.id];
     const stay = plan.kit?.stays[s.to.id];
-    if (leg) {
+    const transit = leg && timing(s, leg);
+    if (leg && s.day === day) {
       const arrival =
         leg.mode === 'own_vehicle'
           ? clock(minute(leg.departure) + drive(s, leg).minutes)
           : leg.arrival;
-      const next = arrival && arrival < leg.departure ? ' (+1 day)' : '';
+      const next = transit?.nightsInTransit ? ' (+' + transit.nightsInTransit + ' day)' : '';
       events.push({
         time: leg.departure,
         title: s.from.name + ' → ' + s.to.name,
@@ -219,7 +295,7 @@ export function travelEvents(plan: Plan, day: number) {
           parent: 'meal/' + s.id,
         });
     }
-    if (stay && s.to.nights)
+    if (stay && (transit?.nights ?? s.to.nights) && day === s.day + (transit?.nightsInTransit ?? 0))
       events.push({
         time: '',
         title: stay.name,

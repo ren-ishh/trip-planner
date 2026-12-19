@@ -498,3 +498,27 @@ test('undo restores the reviewed selection and cannot overwrite a later visit', 
   expect(await state().undo(id)).toBe(false);
   expect(latest().items[0].visited).toBe(true);
 });
+
+test('pending bookings survive restart and a repeat search keeps a private reference out of every export', async () => {
+  const {segmentsFor,blankLeg,beginBooking}=await import('../src/services/journey');
+  const {project}=await import('../src/services/progress');
+  const {itineraryHtml}=await import('../src/services/itineraryHtml');
+  const {trip}=latest();
+  const segment=segmentsFor(trip)[0];
+  const leg={...blankLeg(),mode:'flight',departure:'07:00',arrival:'10:00'};
+  const parent='leg/'+segment.id;
+  await state().select(trip.id,segment.to.id,localGuide('Jaipur')[0]);
+  await state().optimize(trip.id);
+  expect(await state().editKit(trip.id,k=>beginBooking(k,segment,'leg',leg))).toBe(true);
+  const stored=(await readPlans(await getCurrentUserId())).plans[0];
+  expect(stored.kit.bookings[parent].state).toBe('pending');
+  expect(dayStops(stored,0)[0].startMin).toBeGreaterThanOrEqual(645);
+  const reference='NOT-FOR-SHARING';
+  await state().editKit(trip.id,k=>({...k,bookings:{[parent]:{...k.bookings[parent],state:'booked',reference}}}));
+  await state().editKit(trip.id,k=>beginBooking(k,segment,'leg',{...leg,arrival:'08:00'}));
+  const plan=latest();
+  expect(plan.kit.bookings[parent]).toMatchObject({state:'booked',reference});
+  expect(plan.kit.legs[segment.id].arrival).toBe('10:00');
+  const {writes}=await connect();
+  expect(JSON.stringify([writes,project(plan,true),itineraryText(plan),itineraryHtml(plan,'share'),itineraryHtml(plan,'private')])).not.toContain(reference);
+});

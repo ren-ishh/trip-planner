@@ -1,3 +1,5 @@
+import { Coordinates, readPoint } from './Pickers';
+import { TravelTime } from './BookingDetails';
 import { distanceLabel, usePreferences } from '@/services/preferences';
 import { Distance } from '@/components/Distance';
 import { savedTrains } from '@/storage/trains';
@@ -6,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import { apiGet } from '@/services/api';
 import {
+  beginBooking,
   blankLeg,
   booking,
   centrality,
@@ -31,7 +34,7 @@ import { Chip, Field, Icon, Sheet, Tap, Txt, ui } from './Wayfinder';
 
 export function openLink(url: string) {
   void Linking.openURL(url).catch(() =>
-    Alert.alert('Couldn’t open this link', 'Check your browser or maps app.')
+    Alert.alert('Couldn’t open this link', 'Check your browser or maps app.'),
   );
 }
 
@@ -119,7 +122,7 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
     label: string,
     text: string,
     change: (v: string) => void,
-    placeholder?: string
+    placeholder?: string,
   ) => (
     <View style={[ui.flex, { gap: 4 }]}>
       <Txt kind="labelSm">{label}</Txt>
@@ -166,7 +169,7 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
               'Distance · km',
               km,
               setKm,
-              String(drive(s, { ...value, km: undefined }).km)
+              String(drive(s, { ...value, km: undefined }).km),
             )}
             {numberField('Mileage · km/L', efficiency, setEfficiency)}
           </View>
@@ -192,10 +195,10 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
         </>
       ) : train ? (
         <>
-          <Txt kind="labelLg">Saved timetable · Dec 2026</Txt>
+          <Txt kind="labelLg">Reference timings · Dec 2026</Txt>
           <Txt kind="bodySm">
             {options.length
-              ? 'Confirm times and availability on IRCTC.'
+              ? 'Verify departure days, times and availability on IRCTC.'
               : 'No saved train for this route and day. Enter the times from your ticket.'}
           </Txt>
           {options.map((t) => (
@@ -234,7 +237,7 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
         <>
           <Txt kind="labelLg">Preferred departure</Txt>
           <View style={ui.wrap}>
-            {(['Morning', 'Afternoon', 'Evening', 'Night'] as const).map((v, i) => (
+            {(['Morning', 'Afternoon', 'Evening', 'Overnight'] as const).map((v, i) => (
               <Chip
                 key={v}
                 label={v}
@@ -274,6 +277,7 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
         )}
       </View>
       {!valid && <Txt style={ui.accent}>Check the numbers and use 24-hour times like 08:30.</Txt>}
+      {valid && !driving && <TravelTime s={s} leg={value} />}
       <ActionButton label="Save journey" icon="check" onPress={save} disabled={!valid || loading} />
       <ActionButton
         secondary
@@ -284,9 +288,14 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
               ? 'Check IRCTC'
               : 'Search ' + modes[leg.mode].toLowerCase() + 's'
         }
-        onPress={() =>
-          openLink(booking(driving ? 'road' : (leg.mode as 'train' | 'bus' | 'flight'), s, leg))
-        }
+        disabled={!valid || loading}
+        onPress={async () => {
+          if (value.mode === 'own_vehicle') return openLink(booking('road', s, value));
+          if (await edit(trip.id, (k) => beginBooking(k, s, 'leg', value))) {
+            close();
+            openLink(booking(value.mode, s, value));
+          }
+        }}
       />
       {train &&
         options.map((t) => (
@@ -319,7 +328,11 @@ export function NearbyEditor({
   const stay = kind === 'stay';
   const [type, choose] = useState<Meal>((leg.meal?.type as Meal) ?? 'Lunch');
   const [time, setTime] = useState(leg.meal?.time ?? mealtimes[type]);
-  const [name, setName] = useState('');
+  const existing = stay ? kit?.stays[s.to.id] : leg.meal;
+  const [name, setName] = useState(existing?.name ?? '');
+  const [lat, setLat] = useState(existing?.location?.lat.toString() ?? '');
+  const [lng, setLng] = useState(existing?.location?.lng.toString() ?? '');
+  const point = readPoint(lat, lng);
   const [results, setResults] = useState<Place[]>([]);
   const [loading, busy] = useState(false);
   const [message, setMessage] = useState('');
@@ -437,10 +450,18 @@ export function NearbyEditor({
           onChangeText={setName}
           placeholder={stay ? 'Hotel name' : 'Restaurant name'}
         />
-        <Tap disabled={!name.trim() || !valid} onPress={() => pick(name)}>
+        <Tap
+          disabled={!name.trim() || !valid || (!!(lat || lng) && !point)}
+          onPress={() => pick(name, point ?? undefined, existing?.osm)}
+        >
           <Txt style={ui.accent}>Save</Txt>
         </Tap>
       </View>
+      <Txt kind="bodySm">Coordinates · optional</Txt>
+      <Coordinates {...{ lat, lng, setLat, setLng }} />
+      {!!(lat || lng) && !point && (
+        <Txt style={ui.accent}>Enter both coordinates or clear them.</Txt>
+      )}
       {!!ranked.length && <MapCredits />}
       {ranked.map(({ place, score }) => (
         <View key={place.id} style={[ui.line, ui.row]}>
@@ -451,7 +472,11 @@ export function NearbyEditor({
             <Txt kind="labelLg">{place.name}</Txt>
             <Txt kind="bodySm">
               {score
-                ? 'Centrality ' + score.score + '/100 · ' + distanceLabel(score.km, unit) + ' average'
+                ? 'Centrality ' +
+                  score.score +
+                  '/100 · ' +
+                  distanceLabel(score.km, unit) +
+                  ' average'
                 : onRoute && !stay
                   ? 'Near your route'
                   : s.to.name}
