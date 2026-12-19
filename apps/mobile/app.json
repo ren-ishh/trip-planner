@@ -11,7 +11,7 @@
       "bundleIdentifier": "com.renish.tripplanner"
     },
     "android": {
-      "versionCode": 3,
+      "versionCode": 4,
       "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#161514",
