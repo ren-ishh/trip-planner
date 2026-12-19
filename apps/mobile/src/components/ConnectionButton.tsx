@@ -1,3 +1,4 @@
+import { useTripStore } from '@/store/tripStore';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
 import { Modal, Platform, View } from 'react-native';
@@ -8,6 +9,7 @@ import { ActionButton } from './ActionButton';
 import { Icon, Sheet, Tap, Txt, ui } from './Wayfinder';
 
 export function ConnectionButton({ compact = false }: { compact?: boolean }) {
+  const count = useTripStore((s) => s.plans.length);
   const { status, checking, checkedAt } = useConnection();
   const { isUpdatePending, isChecking, isDownloading } = Updates.useUpdates();
   const [open, setOpen] = useState(false);
@@ -97,6 +99,10 @@ export function ConnectionButton({ compact = false }: { compact?: boolean }) {
             ) : (
               <Txt kind="bodySm">This build doesn’t receive preview updates.</Txt>
             )}
+            <View style={[ui.line, { paddingTop: 14, gap: 6 }]}>
+              <Txt kind="titleMd">Trips on this device · {count}</Txt>
+              <Txt kind="bodySm">Your saved trips, visits and checklists work offline. Open Travel → Vault to prepare an offline PDF. Live searches and group updates require a connection.</Txt>
+            </View>
           </Sheet>
         </Modal>
       )}

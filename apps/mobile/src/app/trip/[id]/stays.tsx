@@ -1,3 +1,4 @@
+import { Distance } from '@/components/Distance';
 import { useState, useCallback } from 'react';
 import { Alert, ScrollView, View, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -199,7 +200,7 @@ export default function Stays() {
                       Avg. distance to your places
                     </Txt>
                     <Txt kind="labelLg" style={{ color: c.onSurface }}>
-                      {cen.km.toFixed(1)} km
+                      <Distance km={cen.km} />
                     </Txt>
                   </View>
                 )}

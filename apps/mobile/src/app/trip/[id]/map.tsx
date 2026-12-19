@@ -1,3 +1,4 @@
+import { Distance } from '@/components/Distance';
 import { RouteSketch } from '@/components/RouteSketch';
 import { haversineKm } from '@trip/optimizer';
 import { router } from 'expo-router';
@@ -56,7 +57,7 @@ export default function RouteOverview() {
                   style={{ width: 1, height: 28, backgroundColor: c.timelineLine, marginRight: 10 }}
                 />
                 <Txt kind="bodySm">
-                  {haversineKm(cities[i - 1].location, city.location).toFixed(1)} km
+                  <Distance km={haversineKm(cities[i - 1].location, city.location)} />
                 </Txt>
               </View>
             )}
@@ -144,7 +145,7 @@ export default function RouteOverview() {
                           item.place.location.lng.toFixed(4)}
                     </Txt>
                     <Txt kind="bodySm">
-                      {km.toFixed(1)} km from{' '}
+                      <Distance km={km} /> from{' '}
                       {stops[index - 1]?.city === city ? 'previous stop' : city + ' center'}
                     </Txt>
                   </View>

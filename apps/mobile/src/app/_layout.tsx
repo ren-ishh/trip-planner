@@ -1,3 +1,4 @@
+import { loadPreferences } from '@/services/preferences';
 import { monitorConnection } from '@/services/connection';
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useFonts } from 'expo-font';
@@ -24,6 +25,7 @@ export default function RootLayout() {
   const hydrate = useTripStore((s) => s.hydrate);
   const status = useTripStore((s) => s.status);
   useEffect(() => {
+    void loadPreferences().catch(() => {});
     void hydrate();
     return monitorConnection();
   }, [hydrate]);

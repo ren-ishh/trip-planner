@@ -1,3 +1,4 @@
+import { Distance } from '@/components/Distance';
 import { cover } from './Photo';
 import { haversineKm } from '@trip/optimizer';
 import { randomUUID } from 'expo-crypto';
@@ -127,7 +128,7 @@ export function CityDiscovery({ initialCity }: { initialCity?: string }) {
       {detail && (
         <Sheet title={detail.place.name} close={close}>
           <Txt kind="bodyMd">
-            {city.name} · {haversineKm(city.location, detail.place.location).toFixed(1)} km from
+            {city.name} · <Distance km={haversineKm(city.location, detail.place.location)} /> from
             center
           </Txt>
           <Txt kind="bodySm">Allow {formatDuration(detail.place.durationMin)} for your visit.</Txt>

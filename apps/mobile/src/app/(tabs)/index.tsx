@@ -1,3 +1,6 @@
+import { TripShortcuts } from '@/components/TripShortcuts';
+import { Distance } from '@/components/Distance';
+import { savePreferences, usePreferences } from '@/services/preferences';
 import { useState, useCallback, useMemo } from 'react';
 import { Alert, FlatList, Image, ScrollView, View, type ListRenderItem } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,7 +21,7 @@ import {
   Tap,
   Txt,
   Chip,
-  StatusPill,
+  StatusPill, Sheet,
   IconButton,
   ui,
 } from '@/components/Wayfinder';
@@ -132,13 +135,10 @@ function HeroCard({
             label={statusLabel}
             tone={status === 'confirmed' || status === 'active' ? 'sage' : 'stone'}
           />
-          <View
-            style={[
-              styles.offlineDot,
-              { backgroundColor: c.success },
-            ]}
-            accessibilityLabel="Saved for offline use"
-          />
+          <View style={styles.offlineDot}>
+            <Icon name="download_done" size={16} color={c.success} />
+            <Txt kind="labelSm" style={ui.sage}>Saved</Txt>
+          </View>
         </View>
         <View style={styles.heroBody}>
           <Txt kind="titleMd" style={{ color: c.onSurface, marginBottom: 2 }}>
@@ -162,7 +162,7 @@ function HeroCard({
                   ? ' · Route planned'
                   : ''}
             </Txt>
-            <View style={styles.progressRow}>
+            {items.length > 0 && <View style={styles.progressRow}>
               <Txt kind="labelSm" style={{ color: c.onSurfaceMuted }}>
                 {visited} of {items.length} visited
               </Txt>
@@ -170,11 +170,11 @@ function HeroCard({
                 <View
                   style={[
                     styles.progressFill,
-                    { width: items.length ? (visited / items.length) * 100 : 0 },
+                    { width: items.length ? (visited / items.length) * 100 + '%' : '0%' },
                   ]}
                 />
               </View>
-            </View>
+            </View>}
           </View>
         </View>
       </Tap>
@@ -187,6 +187,7 @@ function HeroCard({
           onPress={onEditPlaces}
         />
       </View>
+      <TripShortcuts plan={plan} />
     </View>
   );
 }
@@ -195,6 +196,9 @@ export default function Trips() {
   const { plans, remove, save } = useTripStore();
   const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const { pace, unit } = usePreferences();
+  const warn = () => Alert.alert('Could not save preferences', 'Try again after checking device storage.');
   const [backupOpen, setBackupOpen] = useState(false);
 
   const counts = useMemo(() => {
@@ -237,7 +241,7 @@ export default function Trips() {
       originName: 'Delhi',
       startDate: todayStr(),
       endDate: addDays(todayStr(), 4),
-      pace: 'balanced',
+      pace,
       travelers: { adults: 2, children: 0, seniors: 0 },
       status: 'draft',
       destinations: [
@@ -248,7 +252,7 @@ export default function Trips() {
     if (ok) {
       router.replace({ pathname: '/trip/[id]/places', params: { id } });
     }
-  }, [save]);
+  }, [pace, save]);
 
   const handleDelete = useCallback((id: string, title: string) => {
     Alert.alert('Delete this trip?', 'This removes the itinerary, saved places, tickets and checklist for “' + title + '”.', [
@@ -269,7 +273,7 @@ export default function Trips() {
           <Txt kind="headlineLg" accessibilityRole="header">My Trips</Txt>
         </View>
         <ConnectionButton compact />
-        <IconButton name="download_done" label="Cloud backup" onPress={() => setBackupOpen(true)} />
+        <IconButton name="tune" label="Preferences" onPress={() => setPreferencesOpen(true)} />
       </View>
 
       {plans.length ? (
@@ -383,7 +387,7 @@ export default function Trips() {
                   {citiesList.map((c) => c.name).join(' → ')}
                 </Txt>
                 <Txt kind="bodySm" style={{ color: c.onSurfaceMuted }}>
-                  {r.nights} nights · {Math.round(km)} km
+                  {r.nights} nights · <Distance km={km} digits={0} />
                 </Txt>
               </View>
             </Tap>
@@ -412,6 +416,34 @@ export default function Trips() {
         showsVerticalScrollIndicator={false}
       />
 
+      {preferencesOpen && (
+        <Sheet title="Preferences" close={() => setPreferencesOpen(false)}>
+          <Txt kind="titleMd">Default trip pace</Txt>
+          <View style={ui.wrap}>
+            {(['relaxed', 'balanced', 'packed'] as const).map((p) => (
+              <Chip key={p} label={p[0].toUpperCase() + p.slice(1)} active={pace === p}
+                onPress={() => void savePreferences({ pace: p }).catch(warn)} />
+            ))}
+          </View>
+          <Txt kind="bodySm">Applies to new trips. Existing itineraries keep their pace.</Txt>
+          <Txt kind="titleMd">Distance units</Txt>
+          <View style={ui.row}>
+            {(['km', 'mi'] as const).map((u) => (
+              <Chip key={u} label={u} active={unit === u}
+                onPress={() => void savePreferences({ unit: u }).catch(warn)} />
+            ))}
+          </View>
+          <Txt kind="bodySm">Fuel calculations use kilometres and litres.</Txt>
+          <ActionButton label="Cloud backup" icon="download_done" onPress={() => {
+            setPreferencesOpen(false);
+            setBackupOpen(true);
+          }} />
+          <ActionButton secondary label="Load sample trip · Jaipur & Udaipur" icon="route" onPress={() => {
+            setPreferencesOpen(false);
+            void loadSampleTrip();
+          }} />
+        </Sheet>
+      )}
       {backupOpen && <BackupSheet close={() => setBackupOpen(false)} />}
     </SafeAreaView>
   );
@@ -464,7 +496,7 @@ const styles = {
   },
   coverImage: {
     width: '100%',
-    height: 200,
+    height: 168,
   },
   heroOverlay: {
     position: 'absolute',
@@ -474,12 +506,14 @@ const styles = {
     justifyContent: 'space-between',
   },
   offlineDot: {
-    width: 32,
+    flexDirection: 'row',
+    paddingHorizontal: 10,
+    gap: 4,
     height: 32,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.85)',
+    backgroundColor: c.surfaceTranslucent,
   },
   heroBody: {
     padding: 20,
