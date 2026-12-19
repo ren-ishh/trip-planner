@@ -480,7 +480,7 @@ export async function enqueueSync(
   );
 }
 
-export async function getPendingSync(): Promise<Array<{
+export async function getPendingSync(): Promise<{
   id: string;
   table_name: string;
   record_id: string;
@@ -488,7 +488,7 @@ export async function getPendingSync(): Promise<Array<{
   payload_json: string;
   attempts: number;
   last_error: string | null;
-}>> {
+}[]> {
   const db = await getDb();
   return db.getAllAsync(
     'SELECT * FROM sync_outbox ORDER BY created_at ASC'

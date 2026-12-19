@@ -1,21 +1,34 @@
+import { useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Tabs } from 'expo-router';
-import { Icon } from '@/components/Wayfinder';
+import { Icon, type IconName } from '@/components/Wayfinder';
 import { colors as c, typography } from '@/theme/tokens';
 
+function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
+  return (
+    <View style={{ width: 44, height: 24, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? c.alertTint : 'transparent' }}>
+      <Icon name={name} color={focused ? c.accentText : c.onSurfaceMuted} size={20} />
+    </View>
+  );
+}
+
 export default function TabsLayout() {
+  const { bottom } = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: c.primary,
+        tabBarActiveTintColor: c.accentText,
         tabBarInactiveTintColor: c.onSurfaceMuted,
         tabBarStyle: {
+          height: Math.max(58, 40 + 16 * fontScale) + bottom,
           backgroundColor: c.surface,
           borderTopColor: c.borderSubtle,
           borderTopWidth: 1,
           elevation: 0,
         },
-        tabBarLabelStyle: { fontFamily: typography.labelSm.fontFamily, fontSize: 12 },
+        tabBarLabelStyle: { fontFamily: typography.labelSm.fontFamily, fontSize: 12, lineHeight: 16 },
         tabBarHideOnKeyboard: true,
       }}
     >
@@ -24,7 +37,7 @@ export default function TabsLayout() {
         options={{
           title: 'Trips',
           tabBarIcon: ({ focused }) => (
-            <Icon name="luggage" color={focused ? c.primary : c.onSurfaceMuted} size={24} />
+            <TabIcon name="luggage" focused={focused} />
           ),
         }}
       />
@@ -33,7 +46,7 @@ export default function TabsLayout() {
         options={{
           title: 'Explore',
           tabBarIcon: ({ focused }) => (
-            <Icon name="explore" color={focused ? c.primary : c.onSurfaceMuted} size={24} />
+            <TabIcon name="explore" focused={focused} />
           ),
         }}
       />
@@ -42,7 +55,7 @@ export default function TabsLayout() {
         options={{
           title: 'Vault',
           tabBarIcon: ({ focused }) => (
-            <Icon name="bookmark" color={focused ? c.primary : c.onSurfaceMuted} size={24} />
+            <TabIcon name="bookmark" focused={focused} />
           ),
         }}
       />
@@ -51,7 +64,7 @@ export default function TabsLayout() {
         options={{
           title: 'Checklist',
           tabBarIcon: ({ focused }) => (
-            <Icon name="check" color={focused ? c.primary : c.onSurfaceMuted} size={24} />
+            <TabIcon name="check" focused={focused} />
           ),
         }}
       />

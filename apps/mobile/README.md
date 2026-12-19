@@ -34,15 +34,26 @@ The [OSM opening-hours format](https://wiki.openstreetmap.org/wiki/Key:opening_h
 
 ## Develop and verify
 
-Run from the repository root with workspace dependencies installed.
+From the repository root with Node.js 24 and npm:
 
 ```sh
-node_modules/.bin/vitest run
-(cd apps/api && npx tsc --noEmit)
-cd apps/mobile
-npx tsc --noEmit
-CI=1 npx expo lint
-npx expo export --platform android --platform ios --output-dir dist/check
+npm ci
+CI=1 npm run check:builds
 ```
+
+This runs the test suite, mobile lint and type checks, the Cloudflare Worker build,
+and standalone JavaScript bundle exports for Android and iOS in
+`apps/mobile/dist/build-check`. It neither publishes updates nor generates a signed APK/IPA.
+
+To create an installable preview APK with the existing signing key, sign in to the
+Wayfinder EAS project, then run from `apps/mobile`:
+
+```sh
+npx eas-cli build --platform android --profile preview
+```
+
+Do not replace the existing signing key for an upgrade. For Google Maps live
+search, configure and deploy the Worker as described in [Google Places setup](../../docs/GOOGLE_PLACES.md)
+before distributing the preview.
 
 Use a native build with the local WayfinderPdf module, expo-print and expo-sharing. Keep all provider keys in the Worker. Only the public API URL belongs in the mobile environment. Use a fresh export directory to preserve any APKs under `dist/preview`.

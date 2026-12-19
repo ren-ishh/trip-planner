@@ -5,18 +5,13 @@ import { router } from 'expo-router';
 
 import { useTripStore } from '@/store/tripStore';
 import { usePlan } from '@/components/TripContext';
-import { type Plan } from '@/store/plan';
-import { segmentsFor, drive, booking, blankLeg, modes, trains } from '@/services/journey';
-import type { Trip } from '@trip/shared';
-import { addDays, pluralize, formatDuration, shortDate } from '@/utils/dateHelpers';
-import { cover } from '@/components/Photo';
-import { Image } from 'react-native';
+import { segmentsFor, drive, booking, modes, trains } from '@/services/journey';
+import { pluralize, formatDuration, shortDate } from '@/utils/dateHelpers';
 import { ActionButton } from '@/components/ActionButton';
 import {
   Chip,
   EmptyState,
   Field,
-  Icon,
   StatusPill,
   Tap,
   Txt,

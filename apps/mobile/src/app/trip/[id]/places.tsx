@@ -154,6 +154,18 @@ export default function Places() {
           value={input}
           onChangeText={setInput}
         />
+        <Tap
+          accessibilityRole="button"
+          onPress={() => {
+            const destination = trip.destinations.find((d) => d.id === city) ?? trip.destinations[0];
+            router.push({
+              pathname: '/(tabs)/explore',
+              params: { section: 'live', city: destination?.name },
+            });
+          }}
+        >
+          <Txt kind="labelMd" style={ui.accent}>Browse more places and photos online</Txt>
+        </Tap>
         <ScrollView
           horizontal
           keyboardShouldPersistTaps="handled"

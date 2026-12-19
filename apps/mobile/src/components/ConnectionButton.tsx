@@ -1,13 +1,13 @@
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
-import { Modal, View } from 'react-native';
+import { Modal, Platform, View } from 'react-native';
 import { refreshConnection, useConnection } from '@/services/connection';
 import { getApiBaseUrl } from '@/services/api';
 import { colors } from '@/theme/tokens';
 import { ActionButton } from './ActionButton';
 import { Icon, Sheet, Tap, Txt, ui } from './Wayfinder';
 
-export function ConnectionButton() {
+export function ConnectionButton({ compact = false }: { compact?: boolean }) {
   const { status, checking, checkedAt } = useConnection();
   const { isUpdatePending, isChecking, isDownloading } = Updates.useUpdates();
   const [open, setOpen] = useState(false);
@@ -19,6 +19,8 @@ export function ConnectionButton() {
     : status === 'Checking'
       ? colors.onSurfaceMuted
       : colors.accentText;
+
+  const label = online ? 'Online' : checking ? 'Checking' : 'Offline ready';
 
   async function update() {
     setBusy(true);
@@ -37,7 +39,8 @@ export function ConnectionButton() {
   return (
     <>
       <Tap
-        style={[ui.row, { alignSelf: 'flex-start', gap: 6 }]}
+        accessibilityLabel={label + (isUpdatePending ? ', update ready' : '') + '. Connection and updates'}
+        style={[ui.row, { gap: 6 }, compact && { borderRadius: 9999, paddingHorizontal: 10, backgroundColor: online ? colors.successTint : colors.sand }]}
         onPress={() => {
           setOpen(true);
           void refreshConnection();
@@ -45,10 +48,10 @@ export function ConnectionButton() {
       >
         <View style={{ width: 7, height: 7, backgroundColor: color, borderRadius: 4 }} />
         <Txt kind="labelMd" style={{ color }}>
-          {status}
-          {isUpdatePending ? ' · Update ready' : ''}
+          {compact ? label : status}
+          {isUpdatePending && !compact ? ' · Update ready' : ''}
         </Txt>
-        <Icon name="chevron_right" size={16} color={color} />
+        {(!compact || isUpdatePending) && <Icon name="chevron_right" size={16} color={color} />}
       </Tap>
       {open && (
         <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -85,7 +88,7 @@ export function ConnectionButton() {
                 <Txt kind="bodySm">Ready to restart. Finish any unsaved edits first.</Txt>
               )}
             </View>
-            {Updates.isEnabled ? (
+            {Platform.OS !== 'web' && Updates.isEnabled ? (
               <ActionButton
                 label={isUpdatePending ? 'Restart and apply' : 'Check for updates'}
                 loading={busy || isChecking || isDownloading}

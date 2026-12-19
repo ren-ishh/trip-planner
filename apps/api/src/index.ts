@@ -1,4 +1,5 @@
 import { cities } from './cities'
+import { googlePlaces } from './google-places'
 import { groups } from './groups'
 import { roads } from './roads'
 import { cloud } from './backups'
@@ -141,6 +142,7 @@ for (const path of ['/places/search', '/places/top']) {
   })
 }
 
+app.route('/google-places', googlePlaces)
 app.route('/group', groups)
 app.route('/cities', cities)
 app.route('/roads', roads)
