@@ -1,4 +1,4 @@
-import { ApiError, Trip, Place, ItineraryItem, OptimizeResult } from '@trip/shared'
+import { ApiError, Trip, Place, ItineraryItem, OptimizeResult, HHMM, TransportMode, LatLng } from '@trip/shared'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
@@ -7,7 +7,26 @@ const stop = Place.extend({
   source: z.enum(['osm', 'google', 'guide', 'custom', 'fixture']),
   approximate: z.boolean().optional(),
 })
+// Never persist attachments, private paths, device metadata or link credentials.
+const venue = z.object({
+  name:z.string().min(1).max(250), location:LatLng.optional(), osm:z.boolean().optional(),
+})
+const leg = z.object({
+  mode:TransportMode, departure:HHMM, arrival:HHMM.optional(), window:z.string().max(30).optional(),
+  train:z.string().max(20).optional(), km:z.number().positive().optional(), efficiency:z.number().positive(),
+  price:z.number().nonnegative(), toll:z.number().nonnegative().optional(),
+  road:z.object({
+    km:z.number().positive(), minutes:z.number().int().positive(), points:LatLng.array().min(2).max(150),
+    tolls:z.boolean().nullable(),
+  }).optional(),
+  meal:venue.extend({time:HHMM,type:z.string().max(30)}).optional(),
+})
+const journey = z.object({
+  legs:z.record(z.string().max(250),leg), stays:z.record(z.string().uuid(),venue),
+  tasks:z.object({id:z.string().uuid(),title:z.string().min(1).max(120),done:z.boolean()}).array(),
+}).strict()
 const plan = z.object({
+  journey:journey.optional(),
   trip: Trip, items: ItineraryItem.extend({ place: stop }).array(),
   summary: OptimizeResult.pick({ savedMin: true, optimizedTravelMin: true, unoptimizedTravelMin: true }).nullable(),
 }).refine(({ trip, items }) => {

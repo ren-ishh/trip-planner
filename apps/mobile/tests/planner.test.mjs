@@ -225,3 +225,24 @@ test('SQLite returns static timetable entries offline and applies the weekday fi
   expect((await savedTrains(segment)).map(t=>t.number)).toEqual(['12985','12016']);
   expect(await savedTrains({...segment,from:{name:'Bengaluru'},to:{name:'Mysuru'},date:'2026-12-24'})).toEqual([]);
 });
+
+test('account backups restore travel legs under fresh IDs and never restore tickets or group authority', async()=>{
+  const {segmentsFor,blankLeg} = await import('../src/services/journey');
+  const {trip} = latest();
+  const leg = segmentsFor(trip)[0];
+  await state().editKit(trip.id,k=>({...k,
+    legs:{[leg.id]:blankLeg()},stays:{[leg.to.id]:{name:'Stay'}},
+    tasks:[{id:randomUUID(),title:'Pack',done:true}],
+    tickets:[{id:randomUUID(),name:'secret-ticket.pdf',ext:'pdf',parent:'trip',label:'Trip',is_private:true}]}));
+  const {writes}=await connect();
+  expect(JSON.stringify(writes)).not.toContain('secret-ticket');
+  const backup=useCloud.getState().backup.plans[0];
+  expect(backup.kit.tickets).toEqual([]);
+  await state().restoreCopy(backup);
+  const restored = segmentsFor(latest().trip)[0];
+  expect(restored.id).not.toEqual(leg.id);
+  expect(latest().kit.legs[restored.id].mode).toEqual('own_vehicle');
+  expect(latest().kit.stays[restored.to.id].name).toEqual('Stay');
+  expect(latest().kit.tasks[0].done).toBe(true);
+  expect(latest().kit.tickets).toEqual([]);
+});

@@ -1,4 +1,4 @@
-import { emptyKit, kitSchema, type Kit } from '../services/journey';
+import { emptyKit, kitSchema, segmentsFor, type Kit } from '../services/journey';
 import { Trip, type Destination } from '@trip/shared';
 import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
@@ -144,7 +144,17 @@ export const useTripStore = create<State>((set, get) => {
         if (!destinationId) throw new Error('Missing destination');
         return { ...item, id: randomUUID(), tripId: id, destinationId, updatedAt: trip.updatedAt };
       });
-      await persist({ trip, items, summary: source.summary });
+      const kit = emptyKit();
+      if (source.kit) {
+        const previous = segmentsFor(source.trip);
+        for (const [index,segment] of segmentsFor(trip).entries()) {
+          const {id,to} = previous[index];
+          if (source.kit.legs[id]) kit.legs[segment.id] = source.kit.legs[id];
+          if (source.kit.stays[to.id]) kit.stays[segment.to.id] = source.kit.stays[to.id];
+        }
+        kit.tasks = source.kit.tasks.map(t=>({...t,id:randomUUID()}));
+      }
+      await persist({ trip, items, summary: source.summary, kit:source.kit ? kit : undefined });
     }),
     remove: (id) =>
       run(async () => {

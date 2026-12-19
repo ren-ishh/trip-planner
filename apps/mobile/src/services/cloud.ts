@@ -1,3 +1,4 @@
+import { kitSchema, segmentsFor } from './journey';
 import { create } from 'zustand';
 import { ApiError, ItineraryItem, Trip } from '@trip/shared';
 import { buildUrl } from './api';
@@ -7,6 +8,15 @@ import { useTripStore } from '../store/tripStore';
 
 const itemFields = ItineraryItem.omit({ place: true });
 type Backup = { plans: Plan[]; revision: string };
+
+const journey = kitSchema.pick({legs:true,stays:true,tasks:true}).strict();
+function snapshot({trip,items,summary,kit}:Plan) {
+  if (!kit) return {trip,items,summary};
+  const segments = segmentsFor(trip);
+  const legs = Object.fromEntries(segments.filter(s=>kit.legs[s.id]).map(s=>[s.id,kit.legs[s.id]]));
+  const stays = Object.fromEntries(segments.filter(s=>kit.stays[s.to.id]).map(s=>[s.to.id,kit.stays[s.to.id]]));
+  return {trip,items,summary,journey:journey.parse({legs,stays,tasks:kit.tasks})};
+}
 
 function parseBackup(value: unknown): Backup | null {
   if (value === null) return null;
@@ -27,7 +37,8 @@ function parseBackup(value: unknown): Backup | null {
         if (item.tripId !== trip.id || !trip.destinations.some(d => d.id === item.destinationId)) throw Error();
         return { ...item, place: parsePlace(i.place) };
       });
-      return { trip, items, summary: summarySchema.nullable().parse(plan.summary) };
+      const kit = plan.journey ? { ...journey.parse(plan.journey), tickets:[] } : undefined;
+      return { trip, items, kit, summary: summarySchema.nullable().parse(plan.summary) };
     }),
   };
 }
@@ -149,7 +160,7 @@ export function saveBackup(automatic: boolean) {
       else setState({ message: 'Trips changed. Review them and try again.' });
       return;
     }
-    const backup = parseBackup(await request('PUT', 'backup', token, plans.map(({ trip, items, summary }) => ({ trip, items, summary }))));
+    const backup = parseBackup(await request('PUT', 'backup', token, plans.map(snapshot)));
     if (!backup) throw Error();
     const latest = useTripStore.getState().plans;
     setState({ backup, automatic: automatic && !!latest.length, pending: false,
