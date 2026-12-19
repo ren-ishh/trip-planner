@@ -177,3 +177,20 @@ test('Explore selection and trip persist together or are discarded when switchin
   await state().save({...trip, id: randomUUID(), destinations:[{...city,id:randomUUID()}]}, city.id);
   expect(latest().items).toEqual([]);
 });
+
+test('late train arrival moves sightseeing and the shared itinerary never reveals tickets or tasks', async () => {
+  const { segmentsFor, blankLeg } = await import('../src/services/journey');
+  const { trip } = latest();
+  const leg = segmentsFor(trip)[0];
+  await state().select(trip.id,leg.to.id,localGuide('Jaipur')[0]);
+  await state().optimize(trip.id);
+  await state().editKit(trip.id,k=>({...k,
+    legs:{[leg.id]:{...blankLeg(),mode:'train',train:'12015',arrival:'21:30'}},
+    tasks:[{id:randomUUID(),title:'Private note',done:false}],
+    tickets:[{id:randomUUID(),name:'Private.pdf',parent:'trip',label:'Private ticket',ext:'pdf',is_private:true}],
+  }));
+  expect(dayStops(latest(),0)).toHaveLength(0);
+  expect(dayStops(latest(),1)[0].item.place.name).toBe('Amber Fort');
+  expect(itineraryText(latest())).toContain('12015');
+  expect(itineraryText(latest())).not.toContain('Private');
+});

@@ -1,3 +1,4 @@
+import { OfflinePack } from './OfflinePack';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
@@ -150,6 +151,7 @@ export function TravelKit() {
         <Txt kind="headlineMd">Private ticket vault</Txt>
         <Txt kind="bodySm">PDF, JPG or PNG · Up to 15 MB each. Copies stay on this device and never appear in shared links or trip backups.</Txt>
         <View style={card}><Tickets /></View>
+        <OfflinePack />
       </>}
     </ScrollView>
     {editor && (editor.kind === 'leg' ? <TransportEditor s={editor.s} close={close} />

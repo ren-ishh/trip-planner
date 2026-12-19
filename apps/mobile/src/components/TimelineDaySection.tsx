@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { checkOpening, fmtMin } from '@trip/optimizer';
 import { dayStops, type Item } from '@/store/plan';
@@ -36,7 +37,9 @@ export function TimelineDaySection({
   stops,
   date,
   edit,
+  before,
 }: {
+  before?: (index:number) => ReactNode;
   stops: ReturnType<typeof dayStops>;
   date: string;
   edit: (id: string) => void;
@@ -53,7 +56,7 @@ export function TimelineDaySection({
         const newCity = index > 0 && stops[index - 1].city !== city;
         const estimate = place.source === 'custom' && place.approximate;
         return (
-          <View key={item.id} style={styles.row}>
+          <View key={item.id}>{before?.(index)}<View style={styles.row}>
             <View style={styles.rail}>
               {index > 0 && <View style={[styles.line, { height: 44 }]} />}
               <Txt kind="labelMd">{fmtMin(startMin)}</Txt>
@@ -131,7 +134,7 @@ export function TimelineDaySection({
                 </View>
               </View>
             </View>
-          </View>
+          </View></View>
         );
       })}
     </View>

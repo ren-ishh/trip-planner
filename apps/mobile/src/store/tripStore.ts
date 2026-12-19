@@ -86,9 +86,13 @@ export const useTripStore = create<State>((set, get) => {
         set({ status: 'error' });
       }
     },
-    editKit: (id, edit) => change(id, (plan) => ({
-      ...plan, kit: kitSchema.parse(edit(plan.kit ?? emptyKit())),
-    })),
+    editKit: (id, edit) => change(id, (plan) => {
+      const current = plan.kit ?? emptyKit();
+      const update = edit(current);
+      const changed = update.legs !== current.legs || update.stays !== current.stays;
+      const next = { ...plan, kit: kitSchema.parse(update) };
+      return plan.summary && changed ? optimizePlan(next) : next;
+    }),
     startWith: (destination, place) => set({ draft: { destination, place } }),
     save: (input, fromExplore) =>
       run(async () => {

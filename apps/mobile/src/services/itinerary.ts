@@ -1,3 +1,4 @@
+import { travelEvents } from './journey';
 import { fmtMin } from '@trip/optimizer';
 import type { LatLng } from '@trip/shared';
 import { dayStops, type Plan } from '../store/plan';
@@ -16,14 +17,19 @@ export function itineraryText(plan: Plan) {
     trip.title, shortRange(trip.startDate, trip.endDate),
     [trip.originName, ...trip.destinations.map((d) => d.name)].join(' → '),
   ];
-  if (summary) {
+  if (summary || plan.kit) {
     days.forEach((date, index) => {
       const stops = dayStops(plan, index);
-      if (!stops.length) return;
+      const events = travelEvents(plan,index);
+      if (!stops.length && !events.length) return;
       lines.push('', formatDayHeader(date, index));
-      for (const { startMin, endMin, item, city } of stops) {
-        lines.push(fmtMin(startMin) + '–' + fmtMin(endMin) + '  ' + item.place.name + ' · ' + city);
+      const rows = stops.map(({startMin,endMin,item,city}) => ({
+        time:fmtMin(startMin), text:fmtMin(startMin)+'–'+fmtMin(endMin)+'  '+item.place.name+' · '+city,
+      }));
+      for (const event of events) {
+        rows.push({time:event.time || '24:00',text:[event.time,event.title,event.detail].filter(Boolean).join(' · ')});
       }
+      lines.push(...rows.sort((a,b) => a.time.localeCompare(b.time)).map(r => r.text));
     });
   }
   const other = items.filter((item) => !summary || item.dayIndex >= days.length);
@@ -34,7 +40,7 @@ export function itineraryText(plan: Plan) {
       lines.push([item.place.name, city?.name].filter(Boolean).join(' · '));
     }
   }
-  if (items.some(({ place }) => place.source === 'osm'))
+  if (plan.kit || items.some(({ place }) => place.source === 'osm'))
     lines.push('', 'Geoapify · © OpenStreetMap contributors · https://www.openstreetmap.org/copyright');
   return lines.join('\n');
 }

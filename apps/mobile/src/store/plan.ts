@@ -1,4 +1,4 @@
-import type { Kit } from '../services/journey';
+import { drive, minute, segmentsFor, type Kit } from '../services/journey';
 import { optimize, scheduleDay, haversineKm, ROAD_FACTOR } from '@trip/optimizer';
 import { ItineraryItem, Place, OptimizeResult, type Trip, type LatLng } from '@trip/shared';
 import { addDays, dayCount, weekdayIndex } from '../utils/dateHelpers';
@@ -98,13 +98,41 @@ export function segments(trip: Trip) {
   });
 }
 
+// Split only the days constrained by travel. Full days retain the optimizer's
+// multi-day clustering and use the chosen hotel as the starting point.
+function availableSegments(plan: Plan) {
+  const route = segmentsFor(plan.trip);
+  return segments(plan.trip).flatMap(segment => {
+    const stop = route.find(s => s.to.id === segment.destination.id)!;
+    const leg = plan.kit?.legs[stop.id];
+    const anchor = plan.kit?.stays[stop.to.id]?.location ?? segment.anchor;
+    if (!leg) return [{...segment,anchor}];
+    const depart = minute(leg.departure);
+    const arrival = leg.mode === 'own_vehicle' ? depart + drive(stop,leg).minutes
+      : leg.arrival ? minute(leg.arrival) + (minute(leg.arrival) < depart ? 1440 : 0) : depart;
+    const after = arrival - 1440 * (segment.offset-stop.day);
+    if (after <= segment.dayStartMin) return [{...segment,anchor}];
+    const first = Math.floor(after / 1440);
+    const start = Math.max(segment.dayStartMin, after % 1440);
+    const result: (typeof segment)[] = [];
+    if (first < segment.days && start < segment.dayEndMin) {
+      result.push({...segment,anchor,offset:segment.offset+first,days:1,dayStartMin:start,
+        firstDayOfWeek:(segment.firstDayOfWeek+first)%7});
+    }
+    const rest = first + 1;
+    if (rest < segment.days) result.push({...segment,anchor,days:segment.days-rest,offset:segment.offset+rest,
+      firstDayOfWeek:(segment.firstDayOfWeek+rest)%7});
+    return result;
+  });
+}
+
 export function optimizePlan(plan: Plan): Plan {
   const { trip, items } = plan;
   const scheduled = new Map<string, { dayIndex: number; position: number }>();
   let baseline = 0;
   let travel = 0;
   const positions = new Map<number, number>();
-  for (const segment of segments(trip)) {
+  for (const segment of availableSegments(plan)) {
     const places = items
       .filter((i) => i.destinationId === segment.destination.id && !scheduled.has(i.id))
       .map((i) => ({ ...i.place, id: i.id }));
@@ -140,7 +168,7 @@ export function optimizePlan(plan: Plan): Plan {
 
 export function dayStops(plan: Plan, day: number) {
   if (!plan.summary) return [];
-  return segments(plan.trip)
+  return availableSegments(plan)
     .filter((s) => day >= s.offset && day < s.offset + s.days)
     .flatMap((s) => {
       const ordered = plan.items
