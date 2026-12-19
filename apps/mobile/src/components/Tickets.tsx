@@ -16,7 +16,7 @@ import { colors } from '@/theme/tokens';
 import { usePlan } from './TripContext';
 import { Icon, IconButton, Tap, Txt, ui } from './Wayfinder';
 
-function Reader({ ticket, close }: { ticket: Ticket; close: () => void }) {
+export function TicketReader({ ticket, close }: { ticket: Ticket; close: () => void }) {
   const [page, setPage] = useState(0);
   const [zoom, setZoom] = useState(false);
   const [count, setCount] = useState(1);
@@ -161,7 +161,7 @@ export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: s
           {busy ? 'Copying…' : 'Attach private ticket'}
         </Txt>
       </Tap>
-      {active && <Reader ticket={active} close={() => setActive(undefined)} />}
+      {active && <TicketReader ticket={active} close={() => setActive(undefined)} />}
     </View>
   );
 }

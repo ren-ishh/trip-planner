@@ -382,7 +382,7 @@ export default function Trips() {
             data={filtered}
             keyExtractor={(item) => item.trip.id}
             renderItem={({ item }) => {
-              const { trip, items } = item;
+              const { trip } = item;
               const { id, title, originName, destinations, startDate, endDate, travelers } = trip;
               const people = [
                 pluralize(travelers.adults, 'adult'),
@@ -622,7 +622,7 @@ export default function Trips() {
               <View style={styles.tip}>
                 <View style={[styles.tipDot, { backgroundColor: c.sand }]} />
                 <Txt kind="bodyMd">
-                  Changes are marked dirty and sync when you're back online.
+                  Changes are marked dirty and sync when you’re back online.
                 </Txt>
               </View>
             </View>
