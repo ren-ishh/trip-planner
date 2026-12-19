@@ -55,3 +55,13 @@ test('road geometry is bounded, ordered and never includes a key or a made-up to
   expect(body.points.at(-1)).toEqual({lat:27,lng:76})
   expect(JSON.stringify(body)).not.toContain('test')
 })
+
+test('city lookup rejects short strings, deduplicates and returns only credited coordinates',async()=>{
+  const row = {city:'Kochi',country:'India',state:'Kerala',lat:9.93,lon:76.26,datasource:{sourcename:'openstreetmap'}}
+  const mock = vi.fn(async()=>Response.json({results:[row,row,{...row,datasource:{sourcename:'unknown'}}]}))
+  vi.stubGlobal('fetch',mock)
+  expect((await app.request('/cities?q=ab',{},env)).status).toBe(400)
+  const r = await app.request('/cities?q=Kochi',{},env)
+  expect(await r.json()).toEqual({cities:[{name:'Kochi',region:'Kerala, India',location:{lat:9.93,lng:76.26},source:'osm'}]})
+  expect(mock).toHaveBeenCalledTimes(1)
+})
