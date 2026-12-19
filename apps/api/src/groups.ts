@@ -44,15 +44,22 @@ groups.post('/:action/:id', async c => {
   if (!action.success || !gid.success) return c.json(issue('INVALID','Invalid request.'),400)
   const args = schemas[action.data].safeParse(await c.req.json().catch(()=>null))
   if (!args.success) return c.json(issue('INVALID','Check the itinerary and checklist length.'),400)
+  let stage = 'configuration'
   try {
     if (!c.env.WAYFINDER_GROUP_KEY || !c.env.SUPABASE_KEY) throw Error()
+    stage = 'request'
     const res = await fetch(c.env.SUPABASE_URL+'/rest/v1/rpc/wayfinder_group',{
-      method:'POST',redirect:'error',signal:AbortSignal.timeout(8500),
+      method:'POST',redirect:'manual',signal:AbortSignal.timeout(8500),
       headers:{apikey:c.env.SUPABASE_KEY,'Content-Type':'application/json'},
       body:JSON.stringify({gate:c.env.WAYFINDER_GROUP_KEY,action:action.data,gid:gid.data,
         credential:credential.data,args:args.data}),
     })
-    if (!res.ok) throw Error()
+    if (!res.ok) {
+      const detail = z.object({code:z.string().regex(/^[A-Z0-9]{4,10}$/)}).safeParse(await res.json().catch(()=>null))
+      stage = 'database-' + res.status + (detail.success ? '-' + detail.data.code : '')
+      throw Error()
+    }
+    stage = 'response'
     const reply:unknown = await res.json()
     const problem = z.object({error:z.enum(['conflict','denied','missing'])}).safeParse(reply)
     if (problem.success) {
@@ -63,6 +70,7 @@ groups.post('/:action/:id', async c => {
     if (action.data==='revoke') return c.json(z.object({revoked:z.literal(true)}).parse(reply))
     return c.json(state.parse(reply))
   } catch {
+    c.header('X-Group-Status',stage)
     return c.json(issue('UNAVAILABLE','Group sharing is temporarily unavailable.'),503)
   }
 })
