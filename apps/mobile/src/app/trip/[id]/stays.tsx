@@ -5,21 +5,17 @@ import { router } from 'expo-router';
 
 import { useTripStore } from '@/store/tripStore';
 import { usePlan } from '@/components/TripContext';
-import { type Plan } from '@/store/plan';
 import { segmentsFor, centrality, booking } from '@/services/journey';
 import { shortDate, pluralize } from '@/utils/dateHelpers';
 import { ActionButton } from '@/components/ActionButton';
 import {
-  Chip,
   EmptyState,
   Field,
-  Icon,
   StatusPill,
-  Tap,
   Txt,
   ui,
 } from '@/components/Wayfinder';
-import { colors as c, radius, hairlineCard } from '@/theme/tokens';
+import { colors as c, hairlineCard } from '@/theme/tokens';
 
 type StayForm = {
   name: string;

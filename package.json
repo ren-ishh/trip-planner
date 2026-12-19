@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "vitest run apps/api/tests apps/mobile/tests packages/optimizer/src",
+    "check:builds": "npm test && npm run lint --workspace=mobile && npm run typecheck --workspaces --if-present && npm run build --workspace=@trip/api && npm run build:bundle --workspace=mobile"
   },
   "keywords": [],
   "author": "",

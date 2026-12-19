@@ -1,38 +1,49 @@
 import { useState, useCallback, useEffect } from 'react';
-import { Alert, FlatList, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Alert, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { useTripStore } from '@/store/tripStore';
+import type { Plan } from '@/store/plan';
 import { getMeta, setMeta } from '@/storage/sqlite';
 import { Icon, Tap, Txt, ui } from '@/components/Wayfinder';
-import { colors as c, radius, tabularNums, hairlineCard } from '@/theme/tokens';
+import { colors as c, radius, hairlineCard } from '@/theme/tokens';
 
 type ChecklistItem = { id: string; text: string; done: boolean };
 
 const META_PREFIX = 'checklist/';
 
 export default function Checklist() {
-  const { plans } = useTripStore();
-  const trip = plans[0];
+  const trip = useTripStore((state) => state.plans[0]);
+  return <TripChecklist key={trip?.trip.id ?? 'no-trip'} trip={trip} />;
+}
+
+function TripChecklist({ trip }: { trip?: Plan }) {
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [draft, setDraft] = useState('');
-
   const metaKey = trip ? META_PREFIX + trip.trip.id : '';
+  const [loading, setLoading] = useState(Boolean(metaKey));
 
   useEffect(() => {
     if (!metaKey) return;
-    (async () => {
-      const raw = await getMeta(metaKey).catch(() => null);
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) setItems(parsed);
-        } catch {
-          // ignore corrupt cache
+    let canceled = false;
+    void (async () => {
+      try {
+        const raw = await getMeta(metaKey);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (!canceled && Array.isArray(parsed)) {
+          setItems(parsed.filter((item) =>
+            item && typeof item.id === 'string' &&
+            typeof item.text === 'string' && typeof item.done === 'boolean'
+          ));
         }
+      } catch {
+        // Invalid or inaccessible local data shouldn't block the screen.
+      } finally {
+        if (!canceled) setLoading(false);
       }
     })();
+    return () => { canceled = true; };
   }, [metaKey]);
 
   const saveItems = useCallback(async (next: ChecklistItem[]) => {
@@ -43,7 +54,9 @@ export default function Checklist() {
     });
   }, [metaKey]);
 
+  const canAdd = Boolean(trip) && !loading;
   const addItem = async () => {
+    if (!canAdd) return;
     const text = draft.trim();
     if (!text) return;
     const next = [...items, { id: Date.now().toString(), text, done: false }];
@@ -122,7 +135,8 @@ export default function Checklist() {
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder="Add a packing or pre-trip item…"
+            editable={canAdd}
+            placeholder={trip ? "Add a packing or pre-trip item…" : "Plan a trip to add items"}
             placeholderTextColor={c.onSurfaceMuted}
             selectionColor={c.accent}
             returnKeyType="done"
@@ -132,8 +146,8 @@ export default function Checklist() {
           <Tap
             onPress={addItem}
             accessibilityLabel="Add item"
-            disabled={!draft.trim()}
-            style={[styles.addButton, !draft.trim() && { opacity: 0.5 }]}
+            disabled={!canAdd || !draft.trim()}
+            style={[styles.addButton, (!canAdd || !draft.trim()) && { opacity: 0.5 }]}
           >
             <Icon name="add" size={20} color={c.accentText} />
           </Tap>
@@ -143,15 +157,16 @@ export default function Checklist() {
           <View style={styles.empty}>
             <Icon name="check" size={32} color={c.onSurfaceMuted} />
             <Txt kind="bodyMd" style={{ color: c.onSurfaceMuted, marginTop: 8, textAlign: 'center' }}>
-              No items yet. Add your first packing or pre-trip item above.
+              {loading ? 'Loading your checklist…' : trip
+                ? 'No items yet. Add your first packing or pre-trip item above.'
+                : 'Your packing checklist is saved separately for each trip.'}
             </Txt>
           </View>
         ) : (
-          <FlatList
-            data={items}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
+          <View style={{ paddingBottom: 20 }}>
+            {items.map((item) => (
               <Tap
+                key={item.id}
                 onPress={() => toggleItem(item.id)}
                 accessibilityLabel={item.text + (item.done ? ', done' : ', not done')}
                 accessibilityRole="checkbox"
@@ -177,7 +192,7 @@ export default function Checklist() {
                 </Txt>
                 <Tap
                   onPress={(e) => {
-                    if (e.preventDefault) e.preventDefault();
+                    e.stopPropagation();
                     void deleteItem(item.id);
                   }}
                   accessibilityLabel={'Remove ' + item.text}
@@ -186,9 +201,8 @@ export default function Checklist() {
                   <Icon name="delete" color={c.accentText} size={18} />
                 </Tap>
               </Tap>
-            )}
-            contentContainerStyle={{ paddingBottom: 20 }}
-          />
+            ))}
+          </View>
         )}
 
         {!trip && (

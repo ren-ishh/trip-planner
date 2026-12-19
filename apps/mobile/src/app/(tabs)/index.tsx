@@ -6,7 +6,8 @@ import { randomUUID } from 'expo-crypto';
 import { haversineKm } from '@trip/optimizer';
 
 import { useTripStore } from '@/store/tripStore';
-import { useConnection } from '@/services/connection';
+import { BackupSheet } from '@/components/BackupSheet';
+import { ConnectionButton } from '@/components/ConnectionButton';
 import { type Plan } from '@/store/plan';
 import { findCity, routes } from '@/services/guide';
 import { addDays, todayStr, diffDays, pluralize, shortRange } from '@/utils/dateHelpers';
@@ -18,7 +19,6 @@ import {
   Txt,
   Chip,
   StatusPill,
-  Sheet,
   IconButton,
   ui,
 } from '@/components/Wayfinder';
@@ -193,11 +193,9 @@ function HeroCard({
 
 export default function Trips() {
   const { plans, remove, save } = useTripStore();
-  const { status: connectionStatus } = useConnection();
   const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
-  const [offlineOpen, setOfflineOpen] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
 
   const counts = useMemo(() => {
     const next: Record<FilterKey, number> = { all: plans.length, draft: 0, confirmed: 0, active: 0, completed: 0 };
@@ -213,7 +211,6 @@ export default function Trips() {
   const featured = !term && filter === 'all'
     ? (plans.find((p) => p.trip.status === 'active') ?? plans.find((p) => p.trip.status === 'confirmed') ?? plans[0])
     : undefined;
-  const online = connectionStatus === 'Online';
   const createTrip = () => router.push('/trip/new');
 
   const openTrip = useCallback(
@@ -271,15 +268,8 @@ export default function Trips() {
           <Txt kind="labelSm" style={styles.kicker}>WAYFINDER</Txt>
           <Txt kind="headlineLg" accessibilityRole="header">My Trips</Txt>
         </View>
-        <Tap
-          onPress={() => setOfflineOpen(true)}
-          accessibilityLabel={online ? 'Online. Offline storage details' : 'Offline ready. Offline storage details'}
-          style={[styles.pillTap, { backgroundColor: c.successTint }]}
-        >
-          <View style={[styles.pillDot, { backgroundColor: c.success }]} />
-          <Txt kind="labelSm" style={ui.sage}>{online ? 'Online' : 'Offline ready'}</Txt>
-        </Tap>
-        <IconButton plain name="tune" label="Preferences" onPress={() => setPreferencesOpen(true)} style={styles.prefButton} />
+        <ConnectionButton compact />
+        <IconButton name="download_done" label="Cloud backup" onPress={() => setBackupOpen(true)} />
       </View>
 
       {plans.length ? (
@@ -422,83 +412,7 @@ export default function Trips() {
         showsVerticalScrollIndicator={false}
       />
 
-      {/* Sheets */}
-      {preferencesOpen && (
-        <Sheet title="Preferences" close={() => setPreferencesOpen(false)}>
-          <Txt kind="titleMd">Default trip pace</Txt>
-          <View style={ui.row}>
-            {(['relaxed', 'balanced', 'packed'] as const).map((p) => (
-              <Tap
-                key={p}
-                accessibilityState={{ selected: true }}
-                style={[ui.flex, styles.paceChip]}
-                onPress={() => {}}
-              >
-                <Txt kind="labelMd">{p[0].toUpperCase() + p.slice(1)}</Txt>
-              </Tap>
-            ))}
-          </View>
-          <View style={{ marginTop: 16 }}>
-            <Txt kind="titleMd">Distance units</Txt>
-            <View style={ui.row}>
-              <Chip label="km" active={true} onPress={() => {}} />
-              <Chip label="mi" active={false} onPress={() => {}} />
-            </View>
-          </View>
-          <View style={{ marginTop: 24 }}>
-            <ActionButton
-              label="Load Sample Trip (Jaipur & Udaipur)"
-              icon="route"
-              onPress={loadSampleTrip}
-            />
-          </View>
-        </Sheet>
-      )}
-      {offlineOpen && (
-        <Sheet title="Offline Ready" close={() => setOfflineOpen(false)}>
-          <View style={ui.row}>
-            <View style={[styles.stat, { flex: 1 }]}>
-              <Txt kind="bodySm" style={ui.muted}>
-                Trips on device
-              </Txt>
-              <Txt kind="labelLg" style={{ color: c.onSurface }}>
-                {counts.all}
-              </Txt>
-            </View>
-            <View style={[styles.stat, { flex: 1 }]}>
-              <Txt kind="bodySm" style={ui.muted}>
-                Connection
-              </Txt>
-              <Txt kind="labelLg" style={{ color: online ? c.success : c.accentText }}>
-                {online ? 'Online' : 'Offline'}
-              </Txt>
-            </View>
-          </View>
-          <View style={{ marginTop: 16 }}>
-            <Txt kind="titleMd">Offline tips</Txt>
-            <View style={styles.tipList}>
-              <View style={styles.tip}>
-                <View style={[styles.tipDot, { backgroundColor: c.sand }]} />
-                <Txt kind="bodyMd">
-                  Your trips, places and checklists live in local SQLite — no network needed to open them.
-                </Txt>
-              </View>
-              <View style={styles.tip}>
-                <View style={[styles.tipDot, { backgroundColor: c.sand }]} />
-                <Txt kind="bodyMd">
-                  Previously cached city guide results can work offline. Live Google results and photos aren’t stored.
-                </Txt>
-              </View>
-              <View style={styles.tip}>
-                <View style={[styles.tipDot, { backgroundColor: c.sand }]} />
-                <Txt kind="bodyMd">
-                  Changes are marked dirty and sync when you’re back online.
-                </Txt>
-              </View>
-            </View>
-          </View>
-        </Sheet>
-      )}
+      {backupOpen && <BackupSheet close={() => setBackupOpen(false)} />}
     </SafeAreaView>
   );
 }
@@ -536,30 +450,6 @@ const styles = {
   grid: {
     flexDirection: 'row',
     gap: 10,
-  },
-  pillTap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 9999,
-  },
-  pillDot: {
-    height: 6,
-    width: 6,
-    borderRadius: 3,
-  },
-  prefButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 9999,
-    backgroundColor: c.surface,
-    borderColor: c.borderSubtle,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-
   },
   heroCard: {
     backgroundColor: c.surface,
@@ -629,6 +519,7 @@ const styles = {
   },
   routeCard: {
     width: 170,
+    justifyContent: 'flex-start',
     borderWidth: 1,
     borderColor: c.borderSubtle,
     borderRadius: radius.lg,
@@ -648,31 +539,5 @@ const styles = {
   routeCardBody: {
     padding: 12,
     gap: 4,
-  },
-  paceChip: {
-    backgroundColor: c.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: c.borderSubtle,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  stat: {
-    gap: 4,
-  },
-  tipList: {
-    gap: 10,
-  },
-  tip: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  tipDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginTop: 4,
   },
 } as const;

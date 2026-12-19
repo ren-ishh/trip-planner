@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Image, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { useTripStore } from '@/store/tripStore';
-import { type Plan } from '@/store/plan';
-import { pluralize } from '@/utils/dateHelpers';
+import { TicketReader } from '@/components/Tickets';
+import type { Ticket } from '@/services/journey';
+import { vaultEntries } from '@/services/vaultEntries';
 import { cover } from '@/components/Photo';
-import { Image } from 'react-native';
 import {
   EmptyState,
   Icon,
@@ -17,26 +17,13 @@ import {
 } from '@/components/Wayfinder';
 import { colors as c, radius, hairlineCard } from '@/theme/tokens';
 
-type Ticket = {
-  id: string;
-  label: string;
-  name: string;
-  is_private: boolean;
-  ext: 'jpg' | 'png' | 'pdf';
-};
-
 export default function Vault() {
   const { plans } = useTripStore();
   const [selectedTripId, setSelectedTripId] = useState<string | undefined>(undefined);
 
-  const upcoming = plans.filter(
-    (p) => p.trip.status === 'draft' || p.trip.status === 'confirmed' || p.trip.status === 'active'
-  );
-
-  const trip = selectedTripId && plans.find((p) => p.trip.id === selectedTripId);
-  const tickets: Ticket[] = trip
-    ? ((trip.kit?.tickets ?? []) as Ticket[])
-    : [];
+  const [active, setActive] = useState<Ticket>();
+  const currentTripId = plans.find((plan) => plan.trip.id === selectedTripId)?.trip.id;
+  const tickets = vaultEntries(plans, currentTripId);
 
   return (
     <SafeAreaView style={ui.page} edges={['top']}>
@@ -49,7 +36,7 @@ export default function Vault() {
           Ticket Vault
         </Txt>
         <Txt kind="bodyMd" style={{ color: c.onSurfaceMuted, marginBottom: 16 }}>
-          Booking slips stay private to this device unless you share a trip.
+          Private booking slips stay on this device, even when you share a trip.
         </Txt>
 
         {/* Trip picker */}
@@ -68,14 +55,14 @@ export default function Vault() {
               style={[
                 ui.card,
                 { paddingHorizontal: 14, paddingVertical: 10, borderColor: c.borderSubtle },
-                !selectedTripId && { borderColor: c.primary, borderWidth: 2 },
+                !currentTripId && { borderColor: c.primary, borderWidth: 2 },
               ]}
             >
-              <Txt kind="labelMd" style={{ color: selectedTripId ? c.onSurfaceMuted : c.primary }}>
+              <Txt kind="labelMd" style={{ color: currentTripId ? c.onSurfaceMuted : c.primary }}>
                 All trips
               </Txt>
             </Tap>
-            {upcoming.map((plan) => (
+            {plans.map((plan) => (
               <Tap
                 key={plan.trip.id}
                 onPress={() => setSelectedTripId(plan.trip.id)}
@@ -83,10 +70,10 @@ export default function Vault() {
                 style={[
                   ui.card,
                   { paddingHorizontal: 14, paddingVertical: 10, borderColor: c.borderSubtle },
-                  selectedTripId === plan.trip.id && { borderColor: c.primary, borderWidth: 2 },
+                  currentTripId === plan.trip.id && { borderColor: c.primary, borderWidth: 2 },
                 ]}
               >
-                <Txt kind="labelMd" style={{ color: selectedTripId === plan.trip.id ? c.primary : c.onSurfaceMuted }}>
+                <Txt kind="labelMd" style={{ color: currentTripId === plan.trip.id ? c.primary : c.onSurfaceMuted }}>
                   {plan.trip.title}
                 </Txt>
               </Tap>
@@ -99,59 +86,45 @@ export default function Vault() {
           <View style={ui.row}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.success }} />
             <Txt kind="labelMd" style={{ color: c.onSurface, flex: 1, marginLeft: 8 }}>
-              Private vs. Group Shared
+              Private to this device
             </Txt>
           </View>
           <Txt kind="bodySm" style={{ color: c.onSurfaceMuted }}>
-            Every ticket is private to this device by default (lock badge). A trip only becomes
-            visible to others when you create a group share link from the trip's Travel tab.
-            Private slips are never uploaded without your explicit action.
+            Group links and cloud backups do not include the PDF or photo files in this vault.
           </Txt>
         </View>
 
-        {!trip ? (
-          <EmptyState
-            icon="bookmark"
-            title="Pick a trip"
-            detail="Select a trip above to see its booking slips."
-          />
-        ) : tickets.length === 0 ? (
+        {tickets.length === 0 ? (
           <EmptyState
             icon="bookmark"
             title="No booking slips yet"
             detail="Add a PDF or photo from a transport leg, stay, or itinerary item. Everything works offline."
           >
-            <Tap
-              style={[ui.card, { padding: 18, alignItems: 'center', gap: 8, marginTop: 8 }]}
-              onPress={() => router.push('/trip/new')}
-              accessibilityLabel="Plan a trip"
-            >
-              <Icon name="add" size={20} color={c.accentText} />
-              <Txt kind="labelLg" style={{ color: c.accentText }}>
-                Plan your first trip
-              </Txt>
-            </Tap>
+            {plans.length === 0 && (
+              <Tap
+                style={[ui.card, { padding: 18, alignItems: 'center', gap: 8, marginTop: 8 }]}
+                onPress={() => router.push('/trip/new')}
+                accessibilityLabel="Plan a trip"
+              >
+                <Icon name="add" size={20} color={c.accentText} />
+                <Txt kind="labelLg" style={{ color: c.accentText }}>
+                  Plan your first trip
+                </Txt>
+              </Tap>
+            )}
           </EmptyState>
         ) : (
-          tickets.map((ticket) => (
+          tickets.map(({ trip, ticket }) => (
             <Tap
-              key={ticket.id}
-              onPress={() => {
-                // ticket local URI would open here; file picker not available in M1 deps
-                Alert.alert(
-                  ticket.name,
-                  ticket.ext === 'pdf'
-                    ? 'PDF slip saved locally. Open from Files.'
-                    : 'Photo slip saved locally.'
-                );
-              }}
+              key={trip.id + '/' + ticket.id}
+              onPress={() => setActive(ticket)}
               accessibilityLabel={'Ticket ' + ticket.label}
               style={[styles.ticketCard, { marginBottom: 12 }]}
             >
               <View style={styles.cardRow}>
                 <View style={styles.cardThumb}>
                   <Image
-                    source={cover(trip.trip.destinations[0]?.name ?? trip.trip.originName)}
+                    source={cover(trip.destinations[0]?.name ?? trip.originName)}
                     style={styles.thumbImage}
                   />
                 </View>
@@ -160,7 +133,7 @@ export default function Vault() {
                     {ticket.label}
                   </Txt>
                   <Txt kind="bodySm" style={{ color: c.onSurfaceMuted }}>
-                    {ticket.name}
+                    {currentTripId ? ticket.name : ticket.name + ' · ' + trip.title}
                   </Txt>
                   <View style={ui.row}>
                     <Icon name="bookmark" size={16} color={c.onSurfaceMuted} />
@@ -171,11 +144,11 @@ export default function Vault() {
                       <View
                         style={[
                           styles.privacyDot,
-                          { backgroundColor: ticket.is_private ? c.onSurfaceMuted : c.success },
+                          { backgroundColor: c.onSurfaceMuted },
                         ]}
                       />
-                      <Txt kind="labelSm" style={{ color: ticket.is_private ? c.onSurfaceMuted : c.success }}>
-                        {ticket.is_private ? 'Private' : 'Shared'}
+                      <Txt kind="labelSm" style={{ color: c.onSurfaceMuted }}>
+                        Private
                       </Txt>
                     </View>
                   </View>
@@ -185,6 +158,7 @@ export default function Vault() {
           ))
         )}
       </ScrollView>
+      {active && <TicketReader key={active.id} ticket={active} close={() => setActive(undefined)} />}
     </SafeAreaView>
   );
 }
