@@ -1,6 +1,6 @@
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Modal, View } from 'react-native';
 import { refreshConnection, useConnection } from '@/services/connection';
 import { getApiBaseUrl } from '@/services/api';
 import { colors } from '@/theme/tokens';
@@ -39,6 +39,7 @@ export function ConnectionButton() {
         <Icon name="chevron_right" size={16} color={color} />
       </Tap>
       {open && (
+        <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Sheet title="Connection & updates" close={() => setOpen(false)}>
           <Txt kind="titleMd" style={{ color }} accessibilityLiveRegion="polite">{status}</Txt>
           <Txt kind="bodySm">
@@ -64,6 +65,7 @@ export function ConnectionButton() {
               loading={busy || isChecking || isDownloading} onPress={update} />
           ) : <Txt kind="bodySm">This build doesn’t receive preview updates.</Txt>}
         </Sheet>
+        </Modal>
       )}
     </>
   );

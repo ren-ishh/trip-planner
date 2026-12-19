@@ -7,11 +7,13 @@ import { Icon, Tap, Txt, ui } from './Wayfinder';
 
 export function PlaceCard({
   choice,
-  added,
+  added = false,
+  preview,
   toggle,
 }: {
   choice: Choice;
-  added: boolean;
+  added?: boolean;
+  preview?: boolean;
   toggle: () => void;
 }) {
   const { place, destination } = choice;
@@ -30,9 +32,9 @@ export function PlaceCard({
         : 'Hours unknown';
   return (
     <Tap
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: added }}
-      accessibilityLabel={(added ? 'Remove ' : 'Add ') + place.name + ', ' + destination.name}
+      accessibilityRole={preview ? "button" : "checkbox"}
+      accessibilityState={preview ? undefined : { checked: added }}
+      accessibilityLabel={(preview ? 'View ' : added ? 'Remove ' : 'Add ') + place.name + ', ' + destination.name}
       onPress={toggle}
       style={[ui.card, ui.row, { padding: 12, gap: 12 }]}
     >
@@ -63,7 +65,7 @@ export function PlaceCard({
           </Txt>
         )}
       </View>
-      <View
+      {preview ? <Icon name="chevron_right" color={c.onSurfaceMuted} /> : <View
         style={{
           padding: 8,
           borderWidth: 1,
@@ -73,7 +75,7 @@ export function PlaceCard({
         }}
       >
         <Icon name={added ? 'check' : 'add'} color={added ? c.onPrimary : c.primary} size={20} />
-      </View>
+      </View>}
     </Tap>
   );
 }

@@ -103,7 +103,7 @@ function FirstTrip() {
       </View>
       <View style={[ui.between, { marginTop: 4 }]}>
         <Txt kind="titleMd">Start with a route</Txt>
-        <Tap onPress={() => router.navigate('/explore')}>
+        <Tap onPress={() => router.navigate({ pathname: '/explore', params: { section: 'routes' } })}>
           <Txt kind="labelMd" style={ui.accent}>
             See all
           </Txt>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { LatLng } from '@trip/shared';
-import { cities, findCity, type City } from '@/services/guide';
+import { matchCities, type City } from '@/services/guide';
 import { addDays, formatDateWithYear, parseDateStr, toDateStr } from '@/utils/dateHelpers';
 import { colors as c } from '@/theme/tokens';
 import { ActionButton } from './ActionButton';
@@ -63,13 +63,11 @@ export function CityPicker({
   const [lng, setLng] = useState('');
   const point = readPoint(lat, lng);
   const key = query.trim().toLowerCase();
-  const matches = cities.filter(
-    (city) => city.name.toLowerCase().includes(key) || findCity(key) === city
-  );
+  const matches = matchCities(key);
   return (
     <Sheet title={label} close={close}>
       <UniversalSearchBar
-        placeholder="Search cities"
+        placeholder="Search by city or state"
         value={query}
         onChangeText={setQuery}
         autoFocus

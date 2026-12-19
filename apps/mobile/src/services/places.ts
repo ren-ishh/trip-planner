@@ -1,14 +1,16 @@
 import { PlacesResponse, type Destination, type Place } from '@trip/shared';
 import { AppState } from 'react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { refreshConnection, useConnection } from './connection';
 import { haversineKm } from '@trip/optimizer';
-import { apiGet, getApiBaseUrl } from './api';
+import { apiGet, getApiBaseUrl, ApiRequestError } from './api';
 import { cachePlaces, getCachedPlaces } from '@/storage/sqlite';
 import type { Stop } from '@/store/plan';
 
 export type Choice = { place: Stop; destination: Destination };
-type Source = 'refreshing' | 'loading' | 'live' | 'cached' | 'offline';
-type Result = { places: Place[]; source: Source };
+type Source = 'refreshing' | 'loading' | 'live' | 'serverCache' | 'cached' | 'unavailable';
+type Result = { places: Place[]; source: Source; problem?: string };
 const week = 7 * 24 * 60 * 60 * 1000;
 function cacheKey(d: Destination, q: string) {
   return JSON.stringify([getApiBaseUrl(), d.name, d.location.lat, d.location.lng, q.toLowerCase()]);
@@ -19,22 +21,24 @@ function cacheKey(d: Destination, q: string) {
 export function useDiscovery(destinations: Destination[], query: string, city?: string) {
   const [retry, setRetry] = useState(0);
   const q = query.trim().length > 1 ? query.trim() : '';
-  const request = useMemo(() => ({ destinations, q, city, retry }), [destinations, q, city, retry]);
+  const recovery = useConnection((s) => s.recovery);
+  const request = useMemo(() => ({ destinations, q, city, retry, recovery }),
+    [destinations, q, city, retry, recovery]);
   const [snapshot, setSnapshot] = useState<{ request: typeof request; data: Record<string, Result> }>();
   const results = snapshot?.request === request ? snapshot.data : {};
   const visible = destinations.filter((d) => !city || city === d.id);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const controller = new AbortController();
     const signal = controller.signal;
     const { destinations, city, q } = request;
     for (const d of destinations) {
       if (city && d.id !== city) continue;
       const key = cacheKey(d, q);
-      function publish(places: Place[], source: Source) {
+      function publish(places: Place[], source: Source, problem?: string) {
         if (signal.aborted) return;
         setSnapshot((old) => ({
           request,
-          data: { ...(old?.request === request ? old.data : {}), [key]: { places, source } },
+          data: { ...(old?.request === request ? old.data : {}), [key]: { places, source, problem } },
         }));
       }
       async function discover() {
@@ -57,30 +61,43 @@ export function useDiscovery(destinations: Destination[], query: string, city?: 
           if (signal.aborted) return;
           // Guard against providers returning another city's results for a broad search.
           const places = response.places.filter((p) => haversineKm(d.location, p.location) < 100);
-          publish(places, 'live');
+          publish(places, response.cached ? 'serverCache' : 'live');
           // Never replay test fixtures after the server flag has been disabled.
           if (!places.some((p) => p.source === 'fixture')) {
             void cachePlaces(key, places).catch((error) =>
               console.warn('Could not cache places', error)
             );
           }
-        } catch {
-          publish(cached ?? [], cached?.length ? 'cached' : 'offline');
+        } catch (error) {
+          if (signal.aborted) return;
+          const failure = error instanceof ApiRequestError ? error : undefined;
+          const network = failure?.code === 'network_error' || failure?.code === 'timeout';
+          if (network) void refreshConnection();
+          const message = failure?.status === 429 ? 'Search limit reached. Try again in a minute.'
+            : failure?.code === 'timeout' ? 'Search timed out.'
+            : network ? 'Can’t reach the server.'
+            : 'Place search is temporarily unavailable.';
+          publish(cached ?? [], cached?.length ? 'cached' : 'unavailable', d.name + ' · ' + message);
         }
       }
       void discover();
     }
     return () => controller.abort();
-  }, [request]);
-  useEffect(() => {
+  }, [request]));
+  useFocusEffect(useCallback(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') setRetry((n) => n + 1);
     });
     return () => sub.remove();
-  }, []);
+  }, []));
   const choices: Choice[] = visible.flatMap((destination) =>
     (results[cacheKey(destination, q)]?.places ?? []).map((place) => ({ destination, place }))
   );
   const states = visible.map((d) => results[cacheKey(d, q)]?.source ?? 'loading');
-  return { choices, states, refresh: () => setRetry((n) => n + 1) };
+  const problem = visible.map((d) => results[cacheKey(d, q)]?.problem).filter(Boolean).join(' ');
+  function refresh() {
+    if (useConnection.getState().status !== 'Online') void refreshConnection();
+    setRetry((n) => n + 1);
+  }
+  return { choices, states, problem, refresh };
 }

@@ -1,22 +1,29 @@
+import { CityDiscovery } from '@/components/CityDiscovery';
 import { haversineKm } from '@trip/optimizer';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Image, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { routes } from '@/services/guide';
 import { cover } from '@/components/Photo';
 import { ActionButton } from '@/components/ActionButton';
-import { Txt, Icon, ui } from '@/components/Wayfinder';
+import { Chip, Txt, Icon, ui } from '@/components/Wayfinder';
 import { colors } from '@/theme/tokens';
 import { pluralize } from '@/utils/dateHelpers';
 
 export default function Explore() {
+  const { city, section } = useLocalSearchParams<{ city?: string; section?: string }>();
+  const places = section !== 'routes';
   return (
     <SafeAreaView style={ui.page} edges={['top']}>
-      <ScrollView contentContainerStyle={[ui.content, { gap: 22 }]}>
-        <View style={{ gap: 6 }}>
-          <Txt kind="headlineLg">Explore</Txt>
-          <Txt style={ui.muted}>Three routes to make your own.</Txt>
+      <View style={[ui.content, { paddingBottom: 4, gap: 8 }]}>
+        <Txt kind="headlineLg">Explore</Txt>
+        <View style={ui.row}>
+          <Chip label="Places" active={places} onPress={() => router.setParams({ section: 'places' })} />
+          <Chip label="Ready-made routes" active={!places} onPress={() => router.setParams({ section: 'routes' })} />
         </View>
+      </View>
+      {places ? <CityDiscovery key={city} initialCity={city} /> :
+      <ScrollView contentContainerStyle={[ui.content, { gap: 22 }]}>
         {routes.map((r) => {
           const cities = [r.origin, ...r.stops];
           const km = r.stops.reduce(
@@ -57,7 +64,7 @@ export default function Explore() {
             </View>
           );
         })}
-      </ScrollView>
+      </ScrollView>}
     </SafeAreaView>
   );
 }

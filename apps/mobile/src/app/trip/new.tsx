@@ -4,7 +4,9 @@ import { useTripStore } from '@/store/tripStore';
 import { routes } from '@/services/guide';
 
 export default function NewTrip() {
-  const { edit, route } = useLocalSearchParams<{ edit?: string; route?: string }>();
+  const { edit, route, fromExplore } = useLocalSearchParams<{ edit?: string; route?: string; fromExplore?: string }>();
   const plan = useTripStore((s) => s.plans.find((p) => p.trip.id === edit));
-  return <TripSetupForm plan={plan} template={routes.find((r) => r.id === route)} />;
+  const draft = useTripStore((s) => s.draft);
+  const seed = !edit && !route && draft?.destination.id === fromExplore ? draft : undefined;
+  return <TripSetupForm seed={seed} plan={plan} template={routes.find((r) => r.id === route)} />;
 }

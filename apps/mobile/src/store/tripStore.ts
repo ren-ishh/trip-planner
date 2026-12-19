@@ -1,4 +1,4 @@
-import { Trip } from '@trip/shared';
+import { Trip, type Destination } from '@trip/shared';
 import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
 import { getCurrentUserId } from '../services/identity';
@@ -12,7 +12,9 @@ type State = {
   busy: boolean;
   error: string | null;
   hydrate: () => Promise<void>;
-  save: (trip: Omit<Trip, 'ownerId' | 'updatedAt'>) => Promise<boolean>;
+  draft?: { destination: Destination; place: Stop };
+  startWith: (destination: Destination, place: Stop) => void;
+  save: (trip: Omit<Trip, 'ownerId' | 'updatedAt'>, fromExplore?: string) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   select: (id: string, destinationId: string, place: Stop) => Promise<boolean>;
   setVisitLength: (id: string, itemId: string, minutes: number) => Promise<boolean>;
@@ -82,7 +84,8 @@ export const useTripStore = create<State>((set, get) => {
         set({ status: 'error' });
       }
     },
-    save: (input) =>
+    startWith: (destination, place) => set({ draft: { destination, place } }),
+    save: (input, fromExplore) =>
       run(async () => {
         const trip = Trip.parse({
           ...input,
@@ -95,8 +98,18 @@ export const useTripStore = create<State>((set, get) => {
         const old = get().plans.find((p) => p.trip.id === trip.id);
         const items =
           old?.items.filter((i) => trip.destinations.some((d) => d.id === i.destinationId)) ?? [];
+        const draft = get().draft;
+        const seed = !old && draft && draft.destination.id === fromExplore ? draft : undefined;
+        if (seed && trip.destinations.some((d) => d.id === seed.destination.id)) {
+          items.push({
+            id: randomUUID(), tripId: trip.id, destinationId: seed.destination.id,
+            place: parsePlace(seed.place), dayIndex: 0, position: 0,
+            visited: false, updatedAt: trip.updatedAt,
+          });
+        }
         const plan = { trip, items, summary: null };
         await persist(old?.summary && items.length ? optimizePlan(plan) : plan, old);
+        if (seed && get().draft === seed) set({ draft: undefined });
       }),
     restoreCopy: (source) => run(async () => {
       const id = randomUUID();

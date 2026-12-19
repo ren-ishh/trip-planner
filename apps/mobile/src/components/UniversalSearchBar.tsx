@@ -20,6 +20,7 @@ export function UniversalSearchBar({
         value={value}
         onChangeText={onChangeText}
         autoFocus={autoFocus}
+        maxLength={100}
         autoCorrect={false}
         returnKeyType="search"
         accessibilityLabel={placeholder}
