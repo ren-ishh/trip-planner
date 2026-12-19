@@ -1,7 +1,8 @@
+import { cover } from './Photo';
 import { GroupPanel } from './GroupPanel';
 import { OfflinePack } from './OfflinePack';
 import { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, Image, ScrollView, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useTripStore } from '@/store/tripStore';
 import { blankLeg, booking, drive, modes, segmentsFor, type Segment } from '@/services/journey';
@@ -46,7 +47,13 @@ function Journey({s, show}: {s: Segment; show:(kind:Editor) => void}) {
     </View>;
   }
   return <View style={{gap:12}}>
-    <Txt kind="labelMd" style={ui.muted}>Day {s.day+1} · {formatDate(s.date)}</Txt>
+    <View style={[ui.card,{height:130}]}>
+      <Image source={cover(s.to.name)} style={{width:'100%',height:'100%'}} />
+      <View style={{position:'absolute',left:14,bottom:12,borderRadius:14,backgroundColor:colors.surfaceTranslucent,paddingHorizontal:13,paddingVertical:9}}>
+        <Txt kind="labelSm">Day {s.day+1} · {formatDate(s.date)}</Txt>
+        <Txt kind="titleMd">{s.to.name}</Txt>
+      </View>
+    </View>
     <View style={card}>
       {entry('leg', title, !!leg)}
       {leg ? <>

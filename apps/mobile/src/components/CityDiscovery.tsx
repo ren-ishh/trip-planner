@@ -1,8 +1,9 @@
+import { cover } from './Photo';
 import { haversineKm } from '@trip/optimizer';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Keyboard, Linking, View } from 'react-native';
+import { Alert, FlatList, Image, Keyboard, Linking, View } from 'react-native';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { findCity, localGuide, type City } from '@/services/guide';
 import { directionsLink } from '@/services/itinerary';
@@ -46,8 +47,8 @@ export function CityDiscovery({ initialCity }: { initialCity?: string }) {
   return (
     <>
       <View style={[ui.content, { paddingVertical: 4, gap: 8 }]}>
-        <Tap style={[ui.between, { gap: 10 }]} onPress={() => { Keyboard.dismiss(); setPicking(true); }}>
-          <Icon name="location_on" color={colors.accent} />
+        <Tap style={[ui.card,ui.between, { gap: 10, paddingRight:12 }]} onPress={() => { Keyboard.dismiss(); setPicking(true); }}>
+          <Image source={cover(city.name)} style={{width:74,height:66}} />
           <Txt kind="headlineMd" numberOfLines={1} style={ui.flex}>{city.name}</Txt>
           <Txt kind="labelMd" style={ui.accent}>Change city</Txt>
           <Icon name="expand_more" size={18} color={colors.accentText} />
