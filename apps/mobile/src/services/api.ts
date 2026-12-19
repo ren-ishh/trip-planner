@@ -37,8 +37,11 @@ export function getApiBaseUrl(): string {
   try {
     const url = new URL(configured);
     const dev = typeof __DEV__ !== 'undefined' && __DEV__;
-    if (!dev && (url.protocol !== 'https:' ||
-        /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(url.hostname))) {
+    if (
+      !dev &&
+      (url.protocol !== 'https:' ||
+        /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(url.hostname))
+    ) {
       return DEFAULT_API_URL;
     }
     return configured.replace(/\/+$/, '');

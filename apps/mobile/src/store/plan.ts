@@ -102,26 +102,42 @@ export function segments(trip: Trip) {
 // multi-day clustering and use the chosen hotel as the starting point.
 function availableSegments(plan: Plan) {
   const route = segmentsFor(plan.trip);
-  return segments(plan.trip).flatMap(segment => {
-    const stop = route.find(s => s.to.id === segment.destination.id)!;
+  return segments(plan.trip).flatMap((segment) => {
+    const stop = route.find((s) => s.to.id === segment.destination.id)!;
     const leg = plan.kit?.legs[stop.id];
     const anchor = plan.kit?.stays[stop.to.id]?.location ?? segment.anchor;
-    if (!leg) return [{...segment,anchor}];
+    if (!leg) return [{ ...segment, anchor }];
     const depart = minute(leg.departure);
-    const arrival = leg.mode === 'own_vehicle' ? depart + drive(stop,leg).minutes
-      : leg.arrival ? minute(leg.arrival) + (minute(leg.arrival) < depart ? 1440 : 0) : depart;
-    const after = arrival - 1440 * (segment.offset-stop.day);
-    if (after <= segment.dayStartMin) return [{...segment,anchor}];
+    const arrival =
+      leg.mode === 'own_vehicle'
+        ? depart + drive(stop, leg).minutes
+        : leg.arrival
+          ? minute(leg.arrival) + (minute(leg.arrival) < depart ? 1440 : 0)
+          : depart;
+    const after = arrival - 1440 * (segment.offset - stop.day);
+    if (after <= segment.dayStartMin) return [{ ...segment, anchor }];
     const first = Math.floor(after / 1440);
     const start = Math.max(segment.dayStartMin, after % 1440);
     const result: (typeof segment)[] = [];
     if (first < segment.days && start < segment.dayEndMin) {
-      result.push({...segment,anchor,offset:segment.offset+first,days:1,dayStartMin:start,
-        firstDayOfWeek:(segment.firstDayOfWeek+first)%7});
+      result.push({
+        ...segment,
+        anchor,
+        offset: segment.offset + first,
+        days: 1,
+        dayStartMin: start,
+        firstDayOfWeek: (segment.firstDayOfWeek + first) % 7,
+      });
     }
     const rest = first + 1;
-    if (rest < segment.days) result.push({...segment,anchor,days:segment.days-rest,offset:segment.offset+rest,
-      firstDayOfWeek:(segment.firstDayOfWeek+rest)%7});
+    if (rest < segment.days)
+      result.push({
+        ...segment,
+        anchor,
+        days: segment.days - rest,
+        offset: segment.offset + rest,
+        firstDayOfWeek: (segment.firstDayOfWeek + rest) % 7,
+      });
     return result;
   });
 }

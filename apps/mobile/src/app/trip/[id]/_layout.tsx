@@ -17,17 +17,22 @@ export default function TripLayout() {
   const { error, clear } = useTripStore();
   useEffect(() => {
     if (!id) return;
-    const refresh = () => { if (AppState.currentState === 'active') void syncGroup(id); };
+    const refresh = () => {
+      if (AppState.currentState === 'active') void syncGroup(id);
+    };
     refresh();
     const sub = AppState.addEventListener('change', refresh);
-    const timer = setInterval(refresh,20000);
-    return () => { clearInterval(timer); sub.remove(); };
+    const timer = setInterval(refresh, 20000);
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
   }, [id]);
   useEffect(() => {
     if (!plan) return;
-    const timer = setTimeout(()=>void syncGroup(id),1800);
+    const timer = setTimeout(() => void syncGroup(id), 1800);
     return () => clearTimeout(timer);
-  }, [id,plan]);
+  }, [id, plan]);
   function home() {
     router.dismissTo('/');
   }

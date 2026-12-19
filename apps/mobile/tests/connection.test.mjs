@@ -30,7 +30,8 @@ test('standalone previews ignore accidental emulator, local and invalid server U
 });
 
 test('a 200 captive portal or invalid payload is not online, only recovery triggers a retry', async () => {
-  const fetch = vi.fn()
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(new Response('<html>sign in</html>'))
     .mockResolvedValueOnce(Response.json({ ok: false }))
     .mockImplementation(() => Promise.resolve(Response.json({ ok: true })));
@@ -47,7 +48,9 @@ test('a 200 captive portal or invalid payload is not online, only recovery trigg
 
 test('disconnected devices retry health automatically and stop when unmounted', async () => {
   vi.useFakeTimers();
-  const fetch = vi.fn().mockRejectedValueOnce(new TypeError('Network request failed'))
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError('Network request failed'))
     .mockResolvedValueOnce(Response.json({ ok: true }));
   vi.stubGlobal('fetch', fetch);
   const stop = monitorConnection();

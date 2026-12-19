@@ -17,8 +17,11 @@ export function PlaceCard({
   toggle: () => void;
 }) {
   const { place, destination } = choice;
-  const category = place.category?.replace(/^(tourism_sights_|tourism_|entertainment_|catering_)/, '')
-    .replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase()) || 'Place';
+  const category =
+    place.category
+      ?.replace(/^(tourism_sights_|tourism_|entertainment_|catering_)/, '')
+      .replaceAll('_', ' ')
+      .replace(/^./, (first) => first.toUpperCase()) || 'Place';
   const window = place.openingHours?.[0];
   const hours =
     window &&
@@ -32,9 +35,11 @@ export function PlaceCard({
         : 'Hours unknown';
   return (
     <Tap
-      accessibilityRole={preview ? "button" : "checkbox"}
+      accessibilityRole={preview ? 'button' : 'checkbox'}
       accessibilityState={preview ? undefined : { checked: added }}
-      accessibilityLabel={(preview ? 'View ' : added ? 'Remove ' : 'Add ') + place.name + ', ' + destination.name}
+      accessibilityLabel={
+        (preview ? 'View ' : added ? 'Remove ' : 'Add ') + place.name + ', ' + destination.name
+      }
       onPress={toggle}
       style={[ui.card, ui.row, { padding: 12, gap: 12 }]}
     >
@@ -58,24 +63,32 @@ export function PlaceCard({
         <Txt kind="labelSm">
           {formatDuration(place.durationMin)} · {hours}
         </Txt>
-        {place.source === 'guide' && <Txt kind="labelSm" style={ui.accent}>Local guide</Txt>}
+        {place.source === 'guide' && (
+          <Txt kind="labelSm" style={ui.accent}>
+            Local guide
+          </Txt>
+        )}
         {place.source === 'fixture' && (
           <Txt kind="labelSm" style={ui.accent}>
             Sample data
           </Txt>
         )}
       </View>
-      {preview ? <Icon name="chevron_right" color={c.onSurfaceMuted} /> : <View
-        style={{
-          padding: 8,
-          borderWidth: 1,
-          borderRadius: 22,
-          borderColor: added ? c.primary : c.timelineLine,
-          backgroundColor: added ? c.primary : c.surface,
-        }}
-      >
-        <Icon name={added ? 'check' : 'add'} color={added ? c.onPrimary : c.primary} size={20} />
-      </View>}
+      {preview ? (
+        <Icon name="chevron_right" color={c.onSurfaceMuted} />
+      ) : (
+        <View
+          style={{
+            padding: 8,
+            borderWidth: 1,
+            borderRadius: 22,
+            borderColor: added ? c.primary : c.timelineLine,
+            backgroundColor: added ? c.primary : c.surface,
+          }}
+        >
+          <Icon name={added ? 'check' : 'add'} color={added ? c.onPrimary : c.primary} size={20} />
+        </View>
+      )}
     </Tap>
   );
 }

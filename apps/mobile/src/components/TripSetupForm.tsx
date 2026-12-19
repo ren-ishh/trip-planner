@@ -98,18 +98,21 @@ export function TripSetupForm({
     }
     try {
       const id = trip?.id ?? randomUUID();
-      const ok = await save({
-        id,
-        title: title.trim() || suggestion,
-        origin: origin.location,
-        originName: origin.name,
-        startDate: start,
-        endDate: end,
-        pace,
-        travelers,
-        status: trip?.status ?? 'draft',
-        destinations: stops.map((stop, order) => ({ ...stop, order, nights: split[order] })),
-      }, seed?.destination.id);
+      const ok = await save(
+        {
+          id,
+          title: title.trim() || suggestion,
+          origin: origin.location,
+          originName: origin.name,
+          startDate: start,
+          endDate: end,
+          pace,
+          travelers,
+          status: trip?.status ?? 'draft',
+          destinations: stops.map((stop, order) => ({ ...stop, order, nights: split[order] })),
+        },
+        seed?.destination.id
+      );
       if (ok) {
         if (trip && router.canGoBack()) router.back();
         else router.replace({ pathname: '/trip/[id]/places', params: { id } });
@@ -156,7 +159,9 @@ export function TripSetupForm({
           <View style={styles.group}>
             <Txt kind="titleMd">Route</Txt>
             {seed && stops.some((s) => s.id === seed.destination.id) && (
-              <Txt kind="labelMd" style={ui.sage}>Includes {seed.place.name}</Txt>
+              <Txt kind="labelMd" style={ui.sage}>
+                Includes {seed.place.name}
+              </Txt>
             )}
             <View style={[ui.card, { paddingHorizontal: 16 }]}>
               {[origin, ...(stops.length ? stops : [undefined])].map((city, i) => (

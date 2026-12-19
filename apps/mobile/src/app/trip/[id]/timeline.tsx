@@ -22,29 +22,51 @@ export default function Timeline() {
   const [active, setActive] = useState(() => {
     const today = days.indexOf(todayStr());
     if (trip.status === 'active' && today >= 0) return today;
-    return travelEvents(plan,0).length ? 0 : Math.min(...items.map(i=>i.dayIndex), days.length);
+    return travelEvents(plan, 0).length
+      ? 0
+      : Math.min(...items.map((i) => i.dayIndex), days.length);
   });
   const [editing, setEditing] = useState<string>();
   const edit = items.find((item) => item.id === editing);
   const [expanded, expand] = useState(false);
   const day = active >= days.length ? 0 : active;
   const stops = dayStops(plan, day);
-  const events = travelEvents(plan,day);
-  const showEvents = (index:number) => events.filter(e => {
-    const next = e.time ? stops.findIndex(stop => stop.startMin >= minute(e.time)) : -1;
-    return index === (next < 0 ? stops.length : next);
-  }).map(e => <Tap key={e.parent} style={[ui.row,ui.card,{padding:14,marginVertical:6,backgroundColor:c.sand}]}
-    onPress={() => e.point ? openLink(directionsLink(e.point)) :
-      router.navigate({pathname:'/trip/[id]/travel',params:{id:trip.id}})}>
-    <Txt kind="labelMd" style={ui.accent}>{e.time || 'Stay'}</Txt>
-    <View style={[ui.flex,{gap:4}]}><Txt kind="labelLg">{e.title}</Txt><Txt kind="bodySm">{e.detail}</Txt></View>
-    <Icon name={e.point ? 'near_me' : 'chevron_right'} size={18} />
-  </Tap>);
+  const events = travelEvents(plan, day);
+  const showEvents = (index: number) =>
+    events
+      .filter((e) => {
+        const next = e.time ? stops.findIndex((stop) => stop.startMin >= minute(e.time)) : -1;
+        return index === (next < 0 ? stops.length : next);
+      })
+      .map((e) => (
+        <Tap
+          key={e.parent}
+          style={[ui.row, ui.card, { padding: 14, marginVertical: 6, backgroundColor: c.sand }]}
+          onPress={() =>
+            e.point
+              ? openLink(directionsLink(e.point))
+              : router.navigate({ pathname: '/trip/[id]/travel', params: { id: trip.id } })
+          }
+        >
+          <Txt kind="labelMd" style={ui.accent}>
+            {e.time || 'Stay'}
+          </Txt>
+          <View style={[ui.flex, { gap: 4 }]}>
+            <Txt kind="labelLg">{e.title}</Txt>
+            <Txt kind="bodySm">{e.detail}</Txt>
+          </View>
+          <Icon name={e.point ? 'near_me' : 'chevron_right'} size={18} />
+        </Tap>
+      ));
   const overflow = items.filter((i) => i.dayIndex >= days.length);
   const places = () => router.navigate({ pathname: '/trip/[id]/places', params: { id: trip.id } });
   const window = paceWindows[trip.pace];
   const run = () => void optimize(trip.id);
-  if (!summary && !Object.keys(plan.kit?.legs ?? {}).length && !Object.keys(plan.kit?.stays ?? {}).length)
+  if (
+    !summary &&
+    !Object.keys(plan.kit?.legs ?? {}).length &&
+    !Object.keys(plan.kit?.stays ?? {}).length
+  )
     return (
       <ScrollView contentContainerStyle={ui.content}>
         <EmptyState
@@ -67,22 +89,30 @@ export default function Timeline() {
   return (
     <View style={ui.flex}>
       <ScrollView contentContainerStyle={[ui.content, { paddingTop: 8, gap: 14 }]}>
-        {summary ? <View style={[ui.row, { backgroundColor: c.successTint, borderRadius: 20, padding: 14 }]}>
-          <Icon name="route" color={c.success} size={24} />
-          <View style={[ui.flex, { gap: 3 }]}>
-            <Txt kind="labelLg" style={ui.sage}>
-              Travel waste meter
-            </Txt>
-            <Txt kind="bodySm" style={ui.sage}>
-              {Math.round(summary.unoptimizedTravelMin)} → {Math.round(summary.optimizedTravelMin)} min · {summary.savedMin} min saved
-            </Txt>
+        {summary ? (
+          <View style={[ui.row, { backgroundColor: c.successTint, borderRadius: 20, padding: 14 }]}>
+            <Icon name="route" color={c.success} size={24} />
+            <View style={[ui.flex, { gap: 3 }]}>
+              <Txt kind="labelLg" style={ui.sage}>
+                Travel waste meter
+              </Txt>
+              <Txt kind="bodySm" style={ui.sage}>
+                {Math.round(summary.unoptimizedTravelMin)} →{' '}
+                {Math.round(summary.optimizedTravelMin)} min · {summary.savedMin} min saved
+              </Txt>
+            </View>
+            <Tap onPress={run} disabled={busy}>
+              <Txt kind="labelMd" style={ui.sage}>
+                Re-optimize
+              </Txt>
+            </Tap>
           </View>
-          <Tap onPress={run} disabled={busy}>
-            <Txt kind="labelMd" style={ui.sage}>
-              Re-optimize
-            </Txt>
-          </Tap>
-        </View> : <ActionButton label={items.length ? 'Optimize sightseeing' : 'Choose places'} onPress={items.length ? run : places} />}
+        ) : (
+          <ActionButton
+            label={items.length ? 'Optimize sightseeing' : 'Choose places'}
+            onPress={items.length ? run : places}
+          />
+        )}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -130,8 +160,13 @@ export default function Timeline() {
                           : 'Not enough time for travel and the visit.'}
                     </Txt>
                   </View>
-                  <Tap accessibilityLabel={'Edit visit length for ' + item.place.name} onPress={() => setEditing(item.id)}>
-                    <Txt kind="labelMd" style={ui.accent}>Edit</Txt>
+                  <Tap
+                    accessibilityLabel={'Edit visit length for ' + item.place.name}
+                    onPress={() => setEditing(item.id)}
+                  >
+                    <Txt kind="labelMd" style={ui.accent}>
+                      Edit
+                    </Txt>
                   </Tap>
                   <RemoveStop item={item} />
                 </View>
@@ -149,10 +184,16 @@ export default function Timeline() {
                 {Math.round(stops.reduce((sum, s) => sum + s.travelMin, 0))} min travel
               </Txt>
             </View>
-            <TimelineDaySection before={showEvents} date={days[day]} stops={stops} edit={setEditing} />
+            <TimelineDaySection
+              before={showEvents}
+              date={days[day]}
+              stops={stops}
+              edit={setEditing}
+            />
             {showEvents(stops.length)}
             <Txt kind="bodySm">
-              Sightseeing travel starts at your selected stay or city center. Travel times are estimates.
+              Sightseeing travel starts at your selected stay or city center. Travel times are
+              estimates.
             </Txt>
           </>
         ) : (

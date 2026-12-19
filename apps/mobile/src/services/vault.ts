@@ -16,18 +16,32 @@ export async function renderPdf(ticket: Ticket, page: number) {
 }
 
 export async function importTicket(parent: string, label: string) {
-  const picked = await File.pickFileAsync({ mimeTypes: ['application/pdf', 'image/jpeg', 'image/png'] });
+  const picked = await File.pickFileAsync({
+    mimeTypes: ['application/pdf', 'image/jpeg', 'image/png'],
+  });
   if (picked.canceled) return;
   const input = picked.result;
   const limit = 15 * 1024 * 1024;
   if (input.size > limit) throw Error('Choose a file under 15 MB.');
   const bytes = await input.bytes();
   if (bytes.length > limit) throw Error('Choose a smaller file.');
-  const ext = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 ? 'pdf'
-    : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpg'
-    : bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 ? 'png' : null;
+  const ext =
+    bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46
+      ? 'pdf'
+      : bytes[0] === 0xff && bytes[1] === 0xd8
+        ? 'jpg'
+        : bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+          ? 'png'
+          : null;
   if (!ext) throw Error('Use an unlocked PDF, JPG or PNG.');
-  const ticket: Ticket = { id:randomUUID(), parent, label, name: input.name || label, ext, is_private:true };
+  const ticket: Ticket = {
+    id: randomUUID(),
+    parent,
+    label,
+    name: input.name || label,
+    ext,
+    is_private: true,
+  };
   vault.create({ idempotent: true, intermediates: true });
   const target = ticketFile(ticket);
   try {

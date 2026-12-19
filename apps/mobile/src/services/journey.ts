@@ -5,44 +5,86 @@ import templates from './deep_link_templates.json';
 import { addDays, weekdayIndex, shortDate } from '../utils/dateHelpers';
 import type { Plan } from '../store/plan';
 
-const chosen = z.object({ name: z.string().min(1), location: LatLng.optional(), osm: z.boolean().optional() });
+const chosen = z.object({
+  name: z.string().min(1),
+  location: LatLng.optional(),
+  osm: z.boolean().optional(),
+});
 export const roadSchema = z.object({
-  km: z.number().positive(), minutes: z.number().int().positive(),
-  points: z.array(LatLng).min(2).max(150), tolls: z.boolean().nullable(),
+  km: z.number().positive(),
+  minutes: z.number().int().positive(),
+  points: z.array(LatLng).min(2).max(150),
+  tolls: z.boolean().nullable(),
 });
 export const legSchema = z.object({
-  mode: TransportMode, departure: HHMM, arrival: HHMM.optional(), window: z.string().optional(),
-  train: z.string().optional(), km: z.number().positive().optional(), efficiency: z.number().positive(),
-  price: z.number().nonnegative(), toll: z.number().nonnegative().optional(), road: roadSchema.optional(),
+  mode: TransportMode,
+  departure: HHMM,
+  arrival: HHMM.optional(),
+  window: z.string().optional(),
+  train: z.string().optional(),
+  km: z.number().positive().optional(),
+  efficiency: z.number().positive(),
+  price: z.number().nonnegative(),
+  toll: z.number().nonnegative().optional(),
+  road: roadSchema.optional(),
   meal: chosen.extend({ time: HHMM, type: z.string() }).optional(),
 });
 export const ticketSchema = z.object({
-  id: z.string().uuid(), parent: z.string(), label: z.string(), name: z.string(),
-  ext: z.enum(['jpg','png','pdf']), is_private: z.literal(true),
+  id: z.string().uuid(),
+  parent: z.string(),
+  label: z.string(),
+  name: z.string(),
+  ext: z.enum(['jpg', 'png', 'pdf']),
+  is_private: z.literal(true),
 });
 export const kitSchema = z.object({
-  legs: z.record(z.string(), legSchema), stays: z.record(z.string(), chosen),
+  legs: z.record(z.string(), legSchema),
+  stays: z.record(z.string(), chosen),
   tasks: z.array(z.object({ id: z.string().uuid(), title: z.string(), done: z.boolean() })),
-  tickets: z.array(ticketSchema), packedAt: z.string().optional(),
+  tickets: z.array(ticketSchema),
+  packedAt: z.string().optional(),
 });
 export type Leg = z.infer<typeof legSchema>;
 export type Kit = z.infer<typeof kitSchema>;
 export type Ticket = z.infer<typeof ticketSchema>;
 export const emptyKit = (): Kit => ({ legs: {}, stays: {}, tasks: [], tickets: [] });
-export const blankLeg = (): Leg => ({ mode: 'own_vehicle', departure: '07:00', efficiency: 15, price: 100 });
-export const modes = { own_vehicle: 'Drive', train: 'Train', flight: 'Flight', bus: 'Bus' } as const;
+export const blankLeg = (): Leg => ({
+  mode: 'own_vehicle',
+  departure: '07:00',
+  efficiency: 15,
+  price: 100,
+});
+export const modes = {
+  own_vehicle: 'Drive',
+  train: 'Train',
+  flight: 'Flight',
+  bus: 'Bus',
+} as const;
 export const minute = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
 export function clock(value: number) {
   const total = Math.round(value) % 1440;
-  return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+  return (
+    String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0')
+  );
 }
 
 export function segmentsFor(trip: Trip) {
   let day = 0;
   return trip.destinations.map((to, i) => {
-    const from = trip.destinations[i-1] ?? { name: trip.originName, location: trip.origin, id: 'home' };
+    const from = trip.destinations[i - 1] ?? {
+      name: trip.originName,
+      location: trip.origin,
+      id: 'home',
+    };
     const date = addDays(trip.startDate, day);
-    const id = [from.id, from.location.lat, from.location.lng, to.id, to.location.lat, to.location.lng].join('/');
+    const id = [
+      from.id,
+      from.location.lat,
+      from.location.lng,
+      to.id,
+      to.location.lat,
+      to.location.lng,
+    ].join('/');
     const segment = { from, to, date, end: addDays(date, to.nights), id, day };
     day += to.nights;
     return segment;
@@ -50,9 +92,12 @@ export function segmentsFor(trip: Trip) {
 }
 export type Segment = ReturnType<typeof segmentsFor>[number];
 export function drive(segment: Segment, leg: Leg) {
-  const km = leg.km ?? leg.road?.km ?? Math.round(haversineKm(segment.from.location, segment.to.location) * ROAD_FACTOR);
+  const km =
+    leg.km ??
+    leg.road?.km ??
+    Math.round(haversineKm(segment.from.location, segment.to.location) * ROAD_FACTOR);
   const fuel = km / leg.efficiency;
-  const minutes = leg.road && !leg.km ? leg.road.minutes : Math.round(km / 55 * 60);
+  const minutes = leg.road && !leg.km ? leg.road.minutes : Math.round((km / 55) * 60);
   return { km, fuel, minutes, cost: Math.round(fuel * leg.price + (leg.toll ?? 0)) };
 }
 
@@ -70,23 +115,40 @@ export function pointAlong(points: LatLng[], fraction: number) {
   for (const [i, length] of lengths.entries()) {
     if (length && remaining <= length) {
       const f = remaining / length;
-      const a = points[i], b = points[i+1];
-      return { lat: a.lat + f * (b.lat-a.lat), lng: a.lng + f * (b.lng-a.lng) };
+      const a = points[i],
+        b = points[i + 1];
+      return { lat: a.lat + f * (b.lat - a.lat), lng: a.lng + f * (b.lng - a.lng) };
     }
     remaining -= length;
   }
-  return points[points.length-1];
+  return points[points.length - 1];
 }
 
 export function booking(kind: keyof typeof templates, s: Segment, leg: Leg, name = '') {
   const slug = (v: string) => v.trim().toLowerCase().replace(/\s+/g, '-');
   const point = (p: LatLng) => p.lat + ',' + p.lng;
-  const fields: Record<string,string> = {
-    from: slug(s.from.name), to: slug(s.to.name), origin: point(s.from.location), destination: point(s.to.location),
-    date: kind === 'bus' ? [s.date.slice(8), shortDate(s.date).slice(0,3), s.date.slice(0,4)].join('-') : s.date,
-    end: s.end, query: kind === 'flight'
-      ? ['Flights from',s.from.name,'to',s.to.name,'on',s.date,leg.window ?? leg.departure].join(' ')
-      : [name, s.to.name].filter(Boolean).join(' '),
+  const fields: Record<string, string> = {
+    from: slug(s.from.name),
+    to: slug(s.to.name),
+    origin: point(s.from.location),
+    destination: point(s.to.location),
+    date:
+      kind === 'bus'
+        ? [s.date.slice(8), shortDate(s.date).slice(0, 3), s.date.slice(0, 4)].join('-')
+        : s.date,
+    end: s.end,
+    query:
+      kind === 'flight'
+        ? [
+            'Flights from',
+            s.from.name,
+            'to',
+            s.to.name,
+            'on',
+            s.date,
+            leg.window ?? leg.departure,
+          ].join(' ')
+        : [name, s.to.name].filter(Boolean).join(' '),
   };
   return templates[kind].replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(fields[k]));
 }
@@ -94,49 +156,74 @@ export function booking(kind: keyof typeof templates, s: Segment, leg: Leg, name
 // Static station times from https://erail.in/train-enquiry/{number}, checked
 // 2026-12-19. Always verify days, times and tickets with the operator.
 export const timetable: [string, string, string, string, string, string, string, number?][] = [
-  ['12015','Delhi','NDLS','06:10','Jaipur','JP','10:35'],
-  ['12015','Delhi','NDLS','06:10','Ajmer','AII','12:50'],
-  ['12015','Jaipur','JP','10:45','Ajmer','AII','12:50'],
-  ['12016','Ajmer','AII','15:50','Jaipur','JP','17:25'],
-  ['12016','Ajmer','AII','15:50','Delhi','NDLS','22:30'],
-  ['12016','Jaipur','JP','17:35','Delhi','NDLS','22:30'],
-  ['12985','Jaipur','JP','05:45','Delhi','DEE','10:25'],
-  ['12991','Udaipur','UDZ','06:00','Jaipur','JP','13:40'],
-  ['12991','Udaipur','UDZ','06:00','Ajmer','AII','11:15'],
-  ['12991','Ajmer','AII','11:20','Jaipur','JP','13:40'],
-  ['12992','Jaipur','JP','14:10','Udaipur','UDZ','21:48'],
-  ['12992','Jaipur','JP','14:10','Ajmer','AII','16:05'],
-  ['12992','Ajmer','AII','16:10','Udaipur','UDZ','21:48'],
-  ['12007','Chennai','MAS','06:00','Bengaluru','SBC','10:30',4],
-  ['12007','Chennai','MAS','06:00','Mysuru','MYS','13:00',4],
-  ['12007','Bengaluru','SBC','10:35','Mysuru','MYS','13:00',4],
-  ['12008','Mysuru','MYS','14:15','Bengaluru','SBC','16:05',4],
-  ['12008','Mysuru','MYS','14:15','Chennai','MAS','21:25',4],
-  ['12008','Bengaluru','SBC','16:10','Chennai','MAS','21:25',4],
+  ['12015', 'Delhi', 'NDLS', '06:10', 'Jaipur', 'JP', '10:35'],
+  ['12015', 'Delhi', 'NDLS', '06:10', 'Ajmer', 'AII', '12:50'],
+  ['12015', 'Jaipur', 'JP', '10:45', 'Ajmer', 'AII', '12:50'],
+  ['12016', 'Ajmer', 'AII', '15:50', 'Jaipur', 'JP', '17:25'],
+  ['12016', 'Ajmer', 'AII', '15:50', 'Delhi', 'NDLS', '22:30'],
+  ['12016', 'Jaipur', 'JP', '17:35', 'Delhi', 'NDLS', '22:30'],
+  ['12985', 'Jaipur', 'JP', '05:45', 'Delhi', 'DEE', '10:25'],
+  ['12991', 'Udaipur', 'UDZ', '06:00', 'Jaipur', 'JP', '13:40'],
+  ['12991', 'Udaipur', 'UDZ', '06:00', 'Ajmer', 'AII', '11:15'],
+  ['12991', 'Ajmer', 'AII', '11:20', 'Jaipur', 'JP', '13:40'],
+  ['12992', 'Jaipur', 'JP', '14:10', 'Udaipur', 'UDZ', '21:48'],
+  ['12992', 'Jaipur', 'JP', '14:10', 'Ajmer', 'AII', '16:05'],
+  ['12992', 'Ajmer', 'AII', '16:10', 'Udaipur', 'UDZ', '21:48'],
+  ['12007', 'Chennai', 'MAS', '06:00', 'Bengaluru', 'SBC', '10:30', 4],
+  ['12007', 'Chennai', 'MAS', '06:00', 'Mysuru', 'MYS', '13:00', 4],
+  ['12007', 'Bengaluru', 'SBC', '10:35', 'Mysuru', 'MYS', '13:00', 4],
+  ['12008', 'Mysuru', 'MYS', '14:15', 'Bengaluru', 'SBC', '16:05', 4],
+  ['12008', 'Mysuru', 'MYS', '14:15', 'Chennai', 'MAS', '21:25', 4],
+  ['12008', 'Bengaluru', 'SBC', '16:10', 'Chennai', 'MAS', '21:25', 4],
 ];
 export function trains(s: Segment) {
-  return timetable.filter(([,from,,,to,,,excluded]) =>
-    from === s.from.name && to === s.to.name && excluded !== weekdayIndex(s.date))
-    .map(([number,,from,departure,,to,arrival]) => ({ number, from, departure, to, arrival }))
-    .sort((a,b) => a.departure.localeCompare(b.departure));
+  return timetable
+    .filter(
+      ([, from, , , to, , , excluded]) =>
+        from === s.from.name && to === s.to.name && excluded !== weekdayIndex(s.date)
+    )
+    .map(([number, , from, departure, , to, arrival]) => ({ number, from, departure, to, arrival }))
+    .sort((a, b) => a.departure.localeCompare(b.departure));
 }
 
 export function travelEvents(plan: Plan, day: number) {
-  const events: { time: string; title: string; detail: string; point?: LatLng; parent: string }[] = [];
-  for (const s of segmentsFor(plan.trip).filter(s => s.day === day)) {
+  const events: { time: string; title: string; detail: string; point?: LatLng; parent: string }[] =
+    [];
+  for (const s of segmentsFor(plan.trip).filter((s) => s.day === day)) {
     const leg = plan.kit?.legs[s.id];
     const stay = plan.kit?.stays[s.to.id];
     if (leg) {
-      const arrival = leg.mode === 'own_vehicle' ? clock(minute(leg.departure) + drive(s,leg).minutes) : leg.arrival;
+      const arrival =
+        leg.mode === 'own_vehicle'
+          ? clock(minute(leg.departure) + drive(s, leg).minutes)
+          : leg.arrival;
       const next = arrival && arrival < leg.departure ? ' (+1 day)' : '';
-      events.push({ time: leg.departure, title: s.from.name + ' → ' + s.to.name,
-        detail: [modes[leg.mode], leg.train, leg.window, arrival && 'Arrive ' + arrival + next].filter(Boolean).join(' · '),
-        point: s.to.location, parent: 'leg/' + s.id });
-      if (leg.meal) events.push({ time: leg.meal.time, title: leg.meal.name, detail: leg.meal.type,
-        point: leg.meal.location, parent: 'meal/' + s.id });
+      events.push({
+        time: leg.departure,
+        title: s.from.name + ' → ' + s.to.name,
+        detail: [modes[leg.mode], leg.train, leg.window, arrival && 'Arrive ' + arrival + next]
+          .filter(Boolean)
+          .join(' · '),
+        point: s.to.location,
+        parent: 'leg/' + s.id,
+      });
+      if (leg.meal)
+        events.push({
+          time: leg.meal.time,
+          title: leg.meal.name,
+          detail: leg.meal.type,
+          point: leg.meal.location,
+          parent: 'meal/' + s.id,
+        });
     }
-    if (stay && s.to.nights) events.push({ time: '', title: stay.name,
-      detail: 'Stay · ' + s.to.name + ' · Check out ' + s.end, point: stay.location, parent: 'stay/' + s.to.id });
+    if (stay && s.to.nights)
+      events.push({
+        time: '',
+        title: stay.name,
+        detail: 'Stay · ' + s.to.name + ' · Check out ' + s.end,
+        point: stay.location,
+        parent: 'stay/' + s.to.id,
+      });
   }
-  return events.sort((a,b) => (a.time || '24:00').localeCompare(b.time || '24:00'));
+  return events.sort((a, b) => (a.time || '24:00').localeCompare(b.time || '24:00'));
 }

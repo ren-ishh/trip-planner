@@ -10,7 +10,9 @@ type Connection = {
 };
 
 export const useConnection = create<Connection>(() => ({
-  status: 'Checking', checking: false, recovery: 0,
+  status: 'Checking',
+  checking: false,
+  recovery: 0,
 }));
 
 let inFlight: AbortController | undefined;
@@ -23,7 +25,8 @@ export async function refreshConnection() {
     await checkHealth(controller.signal);
     if (!controller.signal.aborted) {
       useConnection.setState(({ recovery, status }) => ({
-        status: 'Online', recovery: recovery + Number(status === 'API unavailable'),
+        status: 'Online',
+        recovery: recovery + Number(status === 'API unavailable'),
       }));
     }
   } catch {

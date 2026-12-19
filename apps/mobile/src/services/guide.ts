@@ -92,8 +92,19 @@ export function findCity(value: string) {
 
 // A state is not a search point. Let the traveler pick a city within it.
 const regions: Record<string, string[]> = {
-  Kerala: ['Kochi', 'Munnar', 'Alleppey', 'Wayanad', 'Thiruvananthapuram', 'Varkala',
-    'Kozhikode', 'Thrissur', 'Thekkady', 'Kovalam', 'Kannur'],
+  Kerala: [
+    'Kochi',
+    'Munnar',
+    'Alleppey',
+    'Wayanad',
+    'Thiruvananthapuram',
+    'Varkala',
+    'Kozhikode',
+    'Thrissur',
+    'Thekkady',
+    'Kovalam',
+    'Kannur',
+  ],
   Rajasthan: ['Jaipur', 'Udaipur', 'Jodhpur', 'Jaisalmer', 'Pushkar', 'Ajmer'],
   Karnataka: ['Bengaluru', 'Mysuru', 'Coorg', 'Hampi'],
   Gujarat: ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot'],
@@ -105,10 +116,16 @@ const regions: Record<string, string[]> = {
 export function matchCities(value: string) {
   const key = value.trim().toLowerCase();
   if (!key) return cities;
-  const region = Object.keys(regions).find((r) => key.length >= 3 && r.toLowerCase().startsWith(key));
+  const region = Object.keys(regions).find(
+    (r) => key.length >= 3 && r.toLowerCase().startsWith(key)
+  );
   const exact = findCity(key);
-  return cities.filter((city) => city === exact || city.name.toLowerCase().includes(key)
-    || (region && regions[region].includes(city.name)));
+  return cities.filter(
+    (city) =>
+      city === exact ||
+      city.name.toLowerCase().includes(key) ||
+      (region && regions[region].includes(city.name))
+  );
 }
 
 // Editorial offline guide. Coordinates are approximate, durations are planning
@@ -194,19 +211,21 @@ const guide: Record<string, Entry[]> = {
 };
 export function localGuide(city: string): Stop[] {
   const name = findCity(city)?.name ?? city;
-  return (Object.hasOwn(guide, name) ? guide[name] : []).map(([title, lat, lng, durationMin, category, open, close]) => ({
-    id: 'guide:' + name + ':' + title,
-    name: title,
-    location: { lat, lng },
-    durationMin,
-    category,
-    openingHours:
-      open && close ? Array.from({ length: 7 }, (_, day) => ({ day, open, close })) : null,
-    source: 'guide',
-    photoRef: null,
-    rating: null,
-    ratingCount: null,
-  }));
+  return (Object.hasOwn(guide, name) ? guide[name] : []).map(
+    ([title, lat, lng, durationMin, category, open, close]) => ({
+      id: 'guide:' + name + ':' + title,
+      name: title,
+      location: { lat, lng },
+      durationMin,
+      category,
+      openingHours:
+        open && close ? Array.from({ length: 7 }, (_, day) => ({ day, open, close })) : null,
+      source: 'guide',
+      photoRef: null,
+      rating: null,
+      ratingCount: null,
+    })
+  );
 }
 
 export function splitNights(origin: City | undefined, stops: City[], total: number) {

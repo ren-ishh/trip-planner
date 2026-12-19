@@ -15,7 +15,7 @@ vi.mock('expo-sqlite', () => ({
   openDatabaseAsync: async () => {
     const db = new DatabaseSync(':memory:');
     const adapter = {
-      execAsync: async sql => db.exec(sql),
+      execAsync: async (sql) => db.exec(sql),
       getFirstAsync: async (sql, ...args) => db.prepare(sql).get(...args),
       getAllAsync: async (sql, ...args) => db.prepare(sql).all(...args),
       runAsync: async (sql, ...args) => db.prepare(sql).run(...args),
@@ -39,10 +39,21 @@ const latest = () => state().plans[0];
 beforeEach(async () => {
   const route = routes[0];
   const saved = await state().save({
-    id: randomUUID(), title: route.title, originName: route.origin.name, origin: route.origin.location,
-    startDate: '2026-12-20', endDate: '2026-12-24', status: 'draft', pace: 'balanced',
+    id: randomUUID(),
+    title: route.title,
+    originName: route.origin.name,
+    origin: route.origin.location,
+    startDate: '2026-12-20',
+    endDate: '2026-12-24',
+    status: 'draft',
+    pace: 'balanced',
     travelers: { adults: 2, children: 0, seniors: 1 },
-    destinations: route.stops.map((city, order) => ({ ...city, order, id: randomUUID(), nights: route.split[order] })),
+    destinations: route.stops.map((city, order) => ({
+      ...city,
+      order,
+      id: randomUUID(),
+      nights: route.split[order],
+    })),
   });
   expect(saved).toBe(true);
 });
@@ -56,8 +67,8 @@ afterEach(async () => {
 
 test('SQLite preserves visited state, edits, day order, overflow and independent restored copies', async () => {
   const { id, destinations } = latest().trip;
-  const [a,b] = localGuide('Jaipur');
-  await Promise.all([a,b].map(p => state().select(id, destinations[0].id, p)));
+  const [a, b] = localGuide('Jaipur');
+  await Promise.all([a, b].map((p) => state().select(id, destinations[0].id, p)));
   await state().select(id, destinations[1].id, localGuide('Udaipur')[0]);
   await state().optimize(id);
   const [first, second] = latest().items;
@@ -73,7 +84,9 @@ test('SQLite preserves visited state, edits, day order, overflow and independent
   expect(dayStops(plans[0], 0)[0].item.place.name).toBe(a.name);
   expect(itineraryText(plans[0])).toContain('Unscheduled');
   expect(itineraryText(plans[0])).not.toContain(id);
-  expect(directionsLink(a.location)).toContain(encodeURIComponent(a.location.lat + ',' + a.location.lng));
+  expect(directionsLink(a.location)).toContain(
+    encodeURIComponent(a.location.lat + ',' + a.location.lng)
+  );
   await state().restoreCopy(plans[0]);
   expect(latest().items[0].id).not.toBe(first.id);
   expect(latest().items[0].destinationId).toBe(latest().trip.destinations[0].id);
@@ -95,7 +108,12 @@ async function connect() {
   });
   await signIn('login', 'example@example.com', 'not-a-real-password');
   await saveBackup(true);
-  return { writes, conflict: () => { remote.updated_at = '2027-03-10T10:10:05.000Z'; } };
+  return {
+    writes,
+    conflict: () => {
+      remote.updated_at = '2027-03-10T10:10:05.000Z';
+    },
+  };
 }
 
 test('multiple edits coalesce and a newer remote snapshot pauses the next write', async () => {
@@ -116,7 +134,9 @@ test('multiple edits coalesce and a newer remote snapshot pauses the next write'
 
 test('expired credentials stop backups without discarding local edits', async () => {
   await connect();
-  vi.stubGlobal('fetch', async () => Response.json({error:{code:'AUTH',message:'Expired'}}, {status:401}));
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ error: { code: 'AUTH', message: 'Expired' } }, { status: 401 })
+  );
   await state().setStatus(latest().trip.id, 'active');
   await vi.advanceTimersByTimeAsync(2000);
   expect(useCloud.getState().email).toBe('');
@@ -134,7 +154,9 @@ test('deleting the last local trip preserves the recoverable cloud snapshot', as
 test('network interruption queues the most recent saved version and retries', async () => {
   const { writes } = await connect();
   const normal = global.fetch;
-  vi.stubGlobal('fetch', async () => { throw Error('offline'); });
+  vi.stubGlobal('fetch', async () => {
+    throw Error('offline');
+  });
   await state().setStatus(latest().trip.id, 'active');
   await vi.advanceTimersByTimeAsync(2000);
   expect(useCloud.getState().pending).toBe(true);
@@ -150,13 +172,19 @@ test('a custom city that shares an object property name has an empty local guide
 
 test('private tickets and checklists survive optimization and never enter the backup body', async () => {
   const { id, destinations } = latest().trip;
-  const ticket = { id: randomUUID(), parent: 'stay/' + destinations[0].id, label: 'Stay',
-    name: 'PRIVATE-BOOKING-REF', ext: 'pdf', is_private: true };
+  const ticket = {
+    id: randomUUID(),
+    parent: 'stay/' + destinations[0].id,
+    label: 'Stay',
+    name: 'PRIVATE-BOOKING-REF',
+    ext: 'pdf',
+    is_private: true,
+  };
   const task = { id: randomUUID(), title: 'Pack medicines', done: false };
-  expect(await state().editKit(id, k => ({...k, tickets: [ticket], tasks: [task]}))).toBe(true);
+  expect(await state().editKit(id, (k) => ({ ...k, tickets: [ticket], tasks: [task] }))).toBe(true);
   await state().select(id, destinations[0].id, localGuide('Jaipur')[0]);
   await state().optimize(id);
-  await state().save({...latest().trip, title: 'Changed'});
+  await state().save({ ...latest().trip, title: 'Changed' });
   const { plans } = await readPlans(await getCurrentUserId());
   expect(plans[0].kit.tickets).toEqual([ticket]);
   expect(plans[0].kit.tasks).toEqual([task]);
@@ -170,11 +198,14 @@ test('Explore selection and trip persist together or are discarded when switchin
   const city = { ...trip.destinations[0], id: randomUUID(), nights: 4 };
   const place = localGuide(city.name)[0];
   state().startWith(city, place);
-  await state().save({...trip, id: randomUUID(), destinations:[city]}, city.id);
+  await state().save({ ...trip, id: randomUUID(), destinations: [city] }, city.id);
   expect(latest().items[0].place.name).toBe(place.name);
   expect(state().draft).toBeUndefined();
   state().startWith(city, place);
-  await state().save({...trip, id: randomUUID(), destinations:[{...city,id:randomUUID()}]}, city.id);
+  await state().save(
+    { ...trip, id: randomUUID(), destinations: [{ ...city, id: randomUUID() }] },
+    city.id
+  );
   expect(latest().items).toEqual([]);
 });
 
@@ -182,61 +213,101 @@ test('late train arrival moves sightseeing and the shared itinerary never reveal
   const { segmentsFor, blankLeg } = await import('../src/services/journey');
   const { trip } = latest();
   const leg = segmentsFor(trip)[0];
-  await state().select(trip.id,leg.to.id,localGuide('Jaipur')[0]);
+  await state().select(trip.id, leg.to.id, localGuide('Jaipur')[0]);
   await state().optimize(trip.id);
-  await state().editKit(trip.id,k=>({...k,
-    legs:{[leg.id]:{...blankLeg(),mode:'train',train:'12015',arrival:'21:30'}},
-    tasks:[{id:randomUUID(),title:'Private note',done:false}],
-    tickets:[{id:randomUUID(),name:'Private.pdf',parent:'trip',label:'Private ticket',ext:'pdf',is_private:true}],
+  await state().editKit(trip.id, (k) => ({
+    ...k,
+    legs: { [leg.id]: { ...blankLeg(), mode: 'train', train: '12015', arrival: '21:30' } },
+    tasks: [{ id: randomUUID(), title: 'Private note', done: false }],
+    tickets: [
+      {
+        id: randomUUID(),
+        name: 'Private.pdf',
+        parent: 'trip',
+        label: 'Private ticket',
+        ext: 'pdf',
+        is_private: true,
+      },
+    ],
   }));
-  expect(dayStops(latest(),0)).toHaveLength(0);
-  expect(dayStops(latest(),1)[0].item.place.name).toBe('Amber Fort');
+  expect(dayStops(latest(), 0)).toHaveLength(0);
+  expect(dayStops(latest(), 1)[0].item.place.name).toBe('Amber Fort');
   expect(itineraryText(latest())).toContain('12015');
   expect(itineraryText(latest())).not.toContain('Private');
 });
 
-test('group projection defaults to private tasks and merges offline toggles without sharing files',async()=>{
+test('group projection defaults to private tasks and merges offline toggles without sharing files', async () => {
   const { project, mergeProgress } = await import('../src/services/progress');
   const { trip } = latest();
   const city = trip.destinations[0];
-  const task = { id: randomUUID(), title:'Medicine', done:false };
-  await state().select(trip.id,city.id,localGuide(city.name)[0]);
-  await state().editKit(trip.id,k=>({...k,tasks:[task],tickets:[{
-    id:randomUUID(),name:'private-ticket.pdf',parent:'trip',label:'Booking',is_private:true,ext:'pdf',
-  }]}));
-  const doc = project(latest(),false);
+  const task = { id: randomUUID(), title: 'Medicine', done: false };
+  await state().select(trip.id, city.id, localGuide(city.name)[0]);
+  await state().editKit(trip.id, (k) => ({
+    ...k,
+    tasks: [task],
+    tickets: [
+      {
+        id: randomUUID(),
+        name: 'private-ticket.pdf',
+        parent: 'trip',
+        label: 'Booking',
+        is_private: true,
+        ext: 'pdf',
+      },
+    ],
+  }));
+  const doc = project(latest(), false);
   expect(JSON.stringify(doc)).not.toMatch(/Medicine|private-ticket|ownerId|storage_path/);
-  const local = project(latest(),true);
+  const local = project(latest(), true);
   const remote = structuredClone(local);
-  const baseline = Object.fromEntries(local.checks.map(c=>[c.id,c.done]));
-  local.checks[0].done=true;
-  remote.checks[1].done=true;
-  const merged = mergeProgress(local,remote,baseline);
-  expect(merged.checks.map(c=>c.done)).toEqual([true,true]);
-  await state().toggle(trip.id,latest().items[0].id);
-  await state().applyProgress(trip.id,local.checks,merged.checks);
+  const baseline = Object.fromEntries(local.checks.map((c) => [c.id, c.done]));
+  local.checks[0].done = true;
+  remote.checks[1].done = true;
+  const merged = mergeProgress(local, remote, baseline);
+  expect(merged.checks.map((c) => c.done)).toEqual([true, true]);
+  await state().toggle(trip.id, latest().items[0].id);
+  await state().applyProgress(trip.id, local.checks, merged.checks);
   expect(latest().kit.tasks[0].done).toBe(true);
   expect(latest().items[0].visited).toBe(true);
 });
 
-test('SQLite returns static timetable entries offline and applies the weekday filter',async()=>{
+test('SQLite returns static timetable entries offline and applies the weekday filter', async () => {
   const { savedTrains } = await import('../src/storage/trains');
-  const segment = { from:{name:'Jaipur'},to:{name:'Delhi'},date:'2026-12-19' };
-  expect((await savedTrains(segment)).map(t=>t.number)).toEqual(['12985','12016']);
-  expect(await savedTrains({...segment,from:{name:'Bengaluru'},to:{name:'Mysuru'},date:'2026-12-24'})).toEqual([]);
+  const segment = { from: { name: 'Jaipur' }, to: { name: 'Delhi' }, date: '2026-12-19' };
+  expect((await savedTrains(segment)).map((t) => t.number)).toEqual(['12985', '12016']);
+  expect(
+    await savedTrains({
+      ...segment,
+      from: { name: 'Bengaluru' },
+      to: { name: 'Mysuru' },
+      date: '2026-12-24',
+    })
+  ).toEqual([]);
 });
 
-test('account backups restore travel legs under fresh IDs and never restore tickets or group authority', async()=>{
-  const {segmentsFor,blankLeg} = await import('../src/services/journey');
-  const {trip} = latest();
+test('account backups restore travel legs under fresh IDs and never restore tickets or group authority', async () => {
+  const { segmentsFor, blankLeg } = await import('../src/services/journey');
+  const { trip } = latest();
   const leg = segmentsFor(trip)[0];
-  await state().editKit(trip.id,k=>({...k,
-    legs:{[leg.id]:blankLeg()},stays:{[leg.to.id]:{name:'Stay'}},
-    tasks:[{id:randomUUID(),title:'Pack',done:true}],
-    tickets:[{id:randomUUID(),name:'secret-ticket.pdf',ext:'pdf',parent:'trip',label:'Trip',is_private:true}]}));
-  const {writes}=await connect();
+  await state().editKit(trip.id, (k) => ({
+    ...k,
+    legs: { [leg.id]: blankLeg() },
+    stays: { [leg.to.id]: { name: 'Stay' } },
+    tasks: [{ id: randomUUID(), title: 'Pack', done: true }],
+    tickets: [
+      {
+        id: randomUUID(),
+        name: 'secret-ticket.pdf',
+        ext: 'pdf',
+        parent: 'trip',
+        label: 'Trip',
+        is_private: true,
+      },
+    ],
+  }));
+  const { writes } = await connect();
   expect(JSON.stringify(writes)).not.toContain('secret-ticket');
-  const backup=useCloud.getState().backup.plans[0];
+  const backup = useCloud.getState().backup.plans[0];
   expect(backup.kit.tickets).toEqual([]);
   await state().restoreCopy(backup);
   const restored = segmentsFor(latest().trip)[0];

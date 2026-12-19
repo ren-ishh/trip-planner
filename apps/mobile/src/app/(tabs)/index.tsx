@@ -69,7 +69,11 @@ function TripCard({ plan, hero, options }: { plan: Plan; hero: boolean; options:
             <View style={[ui.between, ui.line, { paddingTop: 14, marginTop: 4 }]}>
               <Txt kind="labelMd" style={ui.muted}>
                 {pluralize(items.length, 'place')}
-                {summary?.savedMin ? ' · ' + formatDuration(summary.savedMin) + ' saved' : summary ? ' · Route planned' : ''}
+                {summary?.savedMin
+                  ? ' · ' + formatDuration(summary.savedMin) + ' saved'
+                  : summary
+                    ? ' · Route planned'
+                    : ''}
               </Txt>
               <Icon name="arrow_forward" size={20} />
             </View>
@@ -107,7 +111,9 @@ function FirstTrip() {
       </View>
       <View style={[ui.between, { marginTop: 4 }]}>
         <Txt kind="titleMd">Start with a route</Txt>
-        <Tap onPress={() => router.navigate({ pathname: '/explore', params: { section: 'routes' } })}>
+        <Tap
+          onPress={() => router.navigate({ pathname: '/explore', params: { section: 'routes' } })}
+        >
           <Txt kind="labelMd" style={ui.accent}>
             See all
           </Txt>
@@ -131,8 +137,15 @@ function FirstTrip() {
 export default function Trips() {
   const [backup, setBackup] = useState(false);
   const { automatic, pending, working, needsReview } = useCloud();
-  const cloudLabel = working ? 'Connecting' : needsReview ? 'Review backup'
-    : pending ? 'Backup pending' : automatic ? 'Auto backup' : 'Cloud backup';
+  const cloudLabel = working
+    ? 'Connecting'
+    : needsReview
+      ? 'Review backup'
+      : pending
+        ? 'Backup pending'
+        : automatic
+          ? 'Auto backup'
+          : 'Cloud backup';
   const { plans, error, clear, remove, setStatus } = useTripStore();
   const [current, setCurrent] = useState<string>();
   const trip = plans.find((p) => p.trip.id === current)?.trip;
@@ -158,7 +171,14 @@ export default function Trips() {
           </Tap>
         )}
         {plans.length ? (
-          plans.map((plan, i) => <TripCard key={plan.trip.id} plan={plan} hero={!i} options={() => setCurrent(plan.trip.id)} />)
+          plans.map((plan, i) => (
+            <TripCard
+              key={plan.trip.id}
+              plan={plan}
+              hero={!i}
+              options={() => setCurrent(plan.trip.id)}
+            />
+          ))
         ) : (
           <FirstTrip />
         )}
@@ -173,32 +193,67 @@ export default function Trips() {
           <Txt kind="labelLg">Trip status</Txt>
           <View style={ui.wrap}>
             {(['draft', 'confirmed', 'active', 'completed'] as const).map((value) => (
-              <Tap key={value} accessibilityState={{selected: trip.status === value}}
-                onPress={() => { void setStatus(trip.id, value); close(); }}>
-                <StatusPill label={value[0].toUpperCase() + value.slice(1)}
-                  tone={trip.status === value ? 'sage' : 'stone'} />
+              <Tap
+                key={value}
+                accessibilityState={{ selected: trip.status === value }}
+                onPress={() => {
+                  void setStatus(trip.id, value);
+                  close();
+                }}
+              >
+                <StatusPill
+                  label={value[0].toUpperCase() + value.slice(1)}
+                  tone={trip.status === value ? 'sage' : 'stone'}
+                />
               </Tap>
             ))}
           </View>
-          <ActionButton label="Edit trip" icon="edit" onPress={() => {
-            close();
-            router.push({ pathname: '/trip/new', params: { edit: trip.id } });
-          }} />
-          <ActionButton label="Delete trip" secondary icon="delete" onPress={() =>
-            Alert.alert('Delete this trip?', 'This removes tickets, checklists, the itinerary and saved places for “' + trip.title + '”.', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete', style: 'destructive', onPress: async () => {
-                if (await hasGroup(trip.id).catch(() => true)) {
-                  Alert.alert('Revoke the group links first', 'Open Travel → Group to stop sharing before deleting this trip.');
-                  return;
-                }
-                const tickets = plans.find(p => p.trip.id === trip.id)?.kit?.tickets ?? [];
-                close();
-                if (await remove(trip.id)) {
-                  try { discardTickets(tickets); } catch { Alert.alert('Couldn’t remove all ticket files.'); }
-                }
-              } },
-            ])} />
+          <ActionButton
+            label="Edit trip"
+            icon="edit"
+            onPress={() => {
+              close();
+              router.push({ pathname: '/trip/new', params: { edit: trip.id } });
+            }}
+          />
+          <ActionButton
+            label="Delete trip"
+            secondary
+            icon="delete"
+            onPress={() =>
+              Alert.alert(
+                'Delete this trip?',
+                'This removes tickets, checklists, the itinerary and saved places for “' +
+                  trip.title +
+                  '”.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                      if (await hasGroup(trip.id).catch(() => true)) {
+                        Alert.alert(
+                          'Revoke the group links first',
+                          'Open Travel → Group to stop sharing before deleting this trip.'
+                        );
+                        return;
+                      }
+                      const tickets = plans.find((p) => p.trip.id === trip.id)?.kit?.tickets ?? [];
+                      close();
+                      if (await remove(trip.id)) {
+                        try {
+                          discardTickets(tickets);
+                        } catch {
+                          Alert.alert('Couldn’t remove all ticket files.');
+                        }
+                      }
+                    },
+                  },
+                ]
+              )
+            }
+          />
         </Sheet>
       )}
       {backup && <BackupSheet close={() => setBackup(false)} />}

@@ -50,7 +50,7 @@ export class FixtureProvider implements PlacesProvider {
   async search({ q }: ProviderQuery & { q: string }): Promise<PlaceData[]> {
     const query = q.toLocaleLowerCase()
     return jaipurFixtures.filter((place) =>
-      `${place.name} ${place.category ?? ''}`.toLocaleLowerCase().includes(query),
+      `${place.name} ${place.category ?? ''}`.toLocaleLowerCase().includes(query)
     )
   }
 
@@ -66,14 +66,13 @@ export const PlaceSearchQuery = z.object({
 })
 
 export const PlaceTopQuery = z.object({
-  kind: z.enum(['stay','meal','nature']).optional(),
+  kind: z.enum(['stay', 'meal', 'nature']).optional(),
   city: z.string().trim().min(1).max(100),
   lat: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-90).max(90)),
   lng: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-180).max(180)),
 })
 
-export const errorBody = (code: string, message: string) =>
-  ApiError.parse({ error: { code, message } })
+export const errorBody = (code: string, message: string) => ApiError.parse({ error: { code, message } })
 
 const app = new Hono()
 const placesApp = new Hono<{ Bindings: Bindings }>()
@@ -117,15 +116,25 @@ for (const path of ['/places/search', '/places/top']) {
     const { PLACES_PROVIDER, GEOAPIFY_KEY }: { PLACES_PROVIDER: string; GEOAPIFY_KEY?: string } = c.env
     if ('kind' in query.data && query.data.kind && PLACES_PROVIDER !== 'osm')
       return c.json(errorBody('PLACES_UNAVAILABLE', 'Nearby search unavailable'), 503)
-    const provider: PlacesProvider | null = PLACES_PROVIDER === 'fixture' ? new FixtureProvider()
-      : PLACES_PROVIDER === 'osm' && GEOAPIFY_KEY ? new OsmProvider(GEOAPIFY_KEY, c.req.url) : null
+    const provider: PlacesProvider | null =
+      PLACES_PROVIDER === 'fixture'
+        ? new FixtureProvider()
+        : PLACES_PROVIDER === 'osm' && GEOAPIFY_KEY
+          ? new OsmProvider(GEOAPIFY_KEY, c.req.url)
+          : null
     if (!provider) return c.json(errorBody('PLACES_UNAVAILABLE', 'Places provider is not configured'), 503)
     try {
       const places = 'q' in query.data ? await provider.search(query.data) : await provider.top(query.data)
       return c.json(PlacesResponse.parse({ places, cached: provider.cached ?? false }))
     } catch (e) {
-      const reason = e instanceof Error && /^provider-\d{3}$/.test(e.message) ? e.message
-        : e instanceof z.ZodError ? 'schema' : e instanceof TypeError ? 'request' : 'unavailable'
+      const reason =
+        e instanceof Error && /^provider-\d{3}$/.test(e.message)
+          ? e.message
+          : e instanceof z.ZodError
+            ? 'schema'
+            : e instanceof TypeError
+              ? 'request'
+              : 'unavailable'
       c.header('X-Places-Status', reason)
       return c.json(errorBody('PLACES_UNAVAILABLE', 'Places are temporarily unavailable'), 503)
     }

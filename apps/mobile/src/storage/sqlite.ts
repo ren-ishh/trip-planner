@@ -282,9 +282,14 @@ export async function writePlan(plan: Plan, previous?: Plan) {
     );
 
     if (plan.kit && plan.kit !== previous?.kit) {
-      await tx.runAsync(`INSERT INTO app_meta (key,value,created_at,updated_at,dirty) VALUES (?,?,?,?,1)
+      await tx.runAsync(
+        `INSERT INTO app_meta (key,value,created_at,updated_at,dirty) VALUES (?,?,?,?,1)
         ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at,dirty=1`,
-        'kit/' + t.id, JSON.stringify(plan.kit), now, now);
+        'kit/' + t.id,
+        JSON.stringify(plan.kit),
+        now,
+        now
+      );
     }
     for (const dest of previous?.trip.destinations ?? []) {
       if (!t.destinations.some((d) => d.id === dest.id)) {
