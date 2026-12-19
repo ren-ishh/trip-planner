@@ -12,16 +12,18 @@ import { Chip, EmptyState, Icon, Tap, Txt, ui } from '@/components/Wayfinder';
 import { dayStops, paceWindows } from '@/store/plan';
 import { useTripStore } from '@/store/tripStore';
 import { colors as c } from '@/theme/tokens';
-import { eachDay, pluralize, shortDate } from '@/utils/dateHelpers';
+import { eachDay, pluralize, shortDate, todayStr } from '@/utils/dateHelpers';
 
 export default function Timeline() {
   const plan = usePlan();
   const { trip, items, summary } = plan;
   const { optimize, busy } = useTripStore();
   const days = eachDay(trip.startDate, trip.endDate);
-  const [active, setActive] = useState(() =>
-    Math.min(...items.map((i) => i.dayIndex), days.length)
-  );
+  const [active, setActive] = useState(() => {
+    const today = days.indexOf(todayStr());
+    if (trip.status === 'active' && today >= 0) return today;
+    return travelEvents(plan,0).length ? 0 : Math.min(...items.map(i=>i.dayIndex), days.length);
+  });
   const [editing, setEditing] = useState<string>();
   const edit = items.find((item) => item.id === editing);
   const [expanded, expand] = useState(false);

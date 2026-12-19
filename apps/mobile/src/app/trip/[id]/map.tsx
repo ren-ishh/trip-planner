@@ -1,3 +1,4 @@
+import { RouteSketch } from '@/components/RouteSketch';
 import { haversineKm } from '@trip/optimizer';
 import { router } from 'expo-router';
 import { directionsLink, itineraryText } from '@/services/itinerary';
@@ -29,6 +30,7 @@ export default function RouteOverview() {
           <Txt kind="labelLg" style={ui.accent}>Share</Txt>
         </Tap>
       </View>
+      <RouteSketch directions={directions} />
       <Txt kind="bodySm">
         Tap a city or stop for directions in Google Maps. City distances are straight-line estimates.
       </Txt>

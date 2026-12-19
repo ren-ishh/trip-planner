@@ -1,3 +1,4 @@
+import { TripShortcuts } from '@/components/TripShortcuts';
 import { hasGroup } from '@/services/group';
 import { discardTickets } from '@/services/vault';
 import { ConnectionButton } from '@/components/ConnectionButton';
@@ -68,13 +69,14 @@ function TripCard({ plan, hero, options }: { plan: Plan; hero: boolean; options:
             <View style={[ui.between, ui.line, { paddingTop: 14, marginTop: 4 }]}>
               <Txt kind="labelMd" style={ui.muted}>
                 {pluralize(items.length, 'place')}
-                {summary ? ' · ' + formatDuration(summary.savedMin) + ' saved' : ''}
+                {summary?.savedMin ? ' · ' + formatDuration(summary.savedMin) + ' saved' : summary ? ' · Route planned' : ''}
               </Txt>
               <Icon name="arrow_forward" size={20} />
             </View>
           )}
         </View>
       </Tap>
+      {hero && <TripShortcuts plan={plan} />}
       <IconButton
         plain
         name="more_horiz"

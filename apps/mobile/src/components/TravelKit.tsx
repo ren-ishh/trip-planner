@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { cover } from './Photo';
 import { GroupPanel } from './GroupPanel';
 import { OfflinePack } from './OfflinePack';
@@ -139,7 +140,8 @@ function Checklist() {
 
 export function TravelKit() {
   const {trip} = usePlan();
-  const [active,setActive] = useState('Bookings');
+  const { section } = useLocalSearchParams<{section?:string}>();
+  const [active,setActive] = useState(section && ['Checklist','Vault','Group'].includes(section) ? section : 'Bookings');
   const [editor,setEditor] = useState<{s:Segment;kind:Editor}>();
   const close = () => setEditor(undefined);
   return <View style={ui.flex}>
