@@ -1,5 +1,5 @@
 import { emptyKit, kitSchema, segmentsFor, type Kit } from '../services/journey';
-import { Trip, type Destination } from '@trip/shared';
+import { Trip, OpeningPeriod, type Destination } from '@trip/shared';
 import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
 import { getCurrentUserId } from '../services/identity';
@@ -21,7 +21,12 @@ type State = {
   editKit: (id: string, edit: (kit: Kit) => Kit) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   select: (id: string, destinationId: string, place: Stop) => Promise<boolean>;
-  setVisitLength: (id: string, itemId: string, minutes: number) => Promise<boolean>;
+  setVisitLength: (
+    id: string,
+    itemId: string,
+    minutes: number,
+    hours?: Stop['openingHours']
+  ) => Promise<boolean>;
   setStatus: (id: string, status: Trip['status']) => Promise<boolean>;
   toggle: (id: string, itemId: string) => Promise<boolean>;
   optimize: (id: string) => Promise<boolean>;
@@ -211,14 +216,20 @@ export const useTripStore = create<State>((set, get) => {
         return plan.summary && existing && items.length ? optimizePlan(next) : next;
       }),
     setStatus: (id, status) => change(id, (plan) => ({ ...plan, trip: { ...plan.trip, status } })),
-    setVisitLength: (id, itemId, minutes) =>
+    setVisitLength: (id, itemId, minutes, hours) =>
       change(id, (plan) => {
         if (!Number.isInteger(minutes) || minutes < 10 || minutes > 1440) throw Error();
         const items = plan.items.map((item) =>
           item.id === itemId
             ? {
                 ...item,
-                place: { ...item.place, durationMin: minutes },
+                place: {
+                  ...item.place,
+                  durationMin: minutes,
+                  openingHours: hours === undefined
+                    ? item.place.openingHours
+                    : OpeningPeriod.array().min(1).nullable().parse(hours),
+                },
                 updatedAt: plan.trip.updatedAt,
               }
             : item

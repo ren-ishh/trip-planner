@@ -130,7 +130,7 @@ export function TimelineDaySection({
                       </Txt>
                     </Tap>
                     <Tap
-                      accessibilityLabel={'Edit visit length for ' + place.name}
+                      accessibilityLabel={'Edit length and hours for ' + place.name}
                       onPress={() => edit(item.id)}
                     >
                       <Txt kind="labelMd" style={ui.accent}>

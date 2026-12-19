@@ -161,7 +161,7 @@ export default function Timeline() {
                     </Txt>
                   </View>
                   <Tap
-                    accessibilityLabel={'Edit visit length for ' + item.place.name}
+                    accessibilityLabel={'Edit length and hours for ' + item.place.name}
                     onPress={() => setEditing(item.id)}
                   >
                     <Txt kind="labelMd" style={ui.accent}>

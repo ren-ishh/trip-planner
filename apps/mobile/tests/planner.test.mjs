@@ -337,3 +337,18 @@ test('print layout escapes user input and keeps task text exclusive to the local
   expect(pack).toContain('Private &lt;script&gt; &amp; ID');
   expect(pack).not.toMatch(/<script|<img/);
 });
+
+test('personal opening hours move a stop to a valid day and survive a local restart', async () => {
+  const { trip } = latest();
+  await state().select(trip.id, trip.destinations[0].id, localGuide('Jaipur')[0]);
+  const { id } = latest().items[0];
+  const monday = [{ day: 1, open: '14:00', close: '17:00' }];
+  expect(await state().setVisitLength(trip.id, id, 60, monday)).toBe(true);
+  expect(dayStops(latest(), 0)).toHaveLength(0);
+  expect(dayStops(latest(), 1)[0].startMin).toBeGreaterThanOrEqual(840);
+  await state().setVisitLength(trip.id, id, 40);
+  const { plans } = await readPlans(await getCurrentUserId());
+  expect(plans[0].items[0].place.openingHours).toEqual(monday);
+  await state().setVisitLength(trip.id, id, 40, null);
+  expect(latest().items[0].place.openingHours).toBeNull();
+});
