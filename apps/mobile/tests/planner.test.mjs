@@ -317,3 +317,23 @@ test('account backups restore travel legs under fresh IDs and never restore tick
   expect(latest().kit.tasks[0].done).toBe(true);
   expect(latest().kit.tickets).toEqual([]);
 });
+
+test('print layout escapes user input and keeps task text exclusive to the local pack', async () => {
+  const { itineraryHtml } = await import('../src/services/itineraryHtml');
+  const { trip } = latest();
+  await state().select(trip.id, trip.destinations[0].id, localGuide('Jaipur')[0]);
+  await state().optimize(trip.id);
+  await state().editKit(trip.id, (k) => ({
+    ...k,
+    tasks: [{ id: randomUUID(), title: 'Private <script> & ID', done: true }],
+  }));
+  const plan = latest();
+  const printable = { ...plan, trip: { ...trip, title: '<img src=x> & friends' } };
+  const shared = itineraryHtml(printable, 'share');
+  expect(shared).toContain('Amber Fort');
+  expect(shared).toContain('&lt;img src=x&gt; &amp; friends');
+  expect(shared).not.toMatch(/Private|<script|<img/);
+  const pack = itineraryHtml(printable, 'private');
+  expect(pack).toContain('Private &lt;script&gt; &amp; ID');
+  expect(pack).not.toMatch(/<script|<img/);
+});

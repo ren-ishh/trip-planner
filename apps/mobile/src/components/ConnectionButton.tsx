@@ -58,9 +58,9 @@ export function ConnectionButton() {
             </Txt>
             <Txt kind="bodySm">
               {online
-                ? 'Trip Planner is connected. Search places in Explore or inside a trip.'
+                ? 'Wayfinder is connected. Search places in Explore or inside a trip.'
                 : checking
-                  ? 'Checking the Trip Planner server…'
+                  ? 'Checking the Wayfinder server…'
                   : 'Can’t reach the server. Your saved trips are still available. We’ll retry automatically.'}
             </Txt>
             <Txt kind="labelSm" style={ui.muted}>
@@ -77,7 +77,7 @@ export function ConnectionButton() {
             <View style={[ui.line, { paddingTop: 16, gap: 8 }]}>
               <Txt kind="titleMd">App updates</Txt>
               <Txt kind="bodySm">
-                {Updates.channel ?? 'Development'} ·{' '}
+                {Updates.channel ?? 'Development'} · {Updates.runtimeVersion ?? 'local'} ·{' '}
                 {Updates.updateId?.slice(0, 8) ?? 'Built-in version'}
               </Txt>
               {!!message && !isUpdatePending && <Txt kind="bodySm">{message}</Txt>}

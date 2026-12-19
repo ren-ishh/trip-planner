@@ -2,7 +2,7 @@ import * as Shared from '@trip/shared';
 import { z } from 'zod';
 
 /**
- * Thin fetch wrapper for the Trip Planner API. Every response is validated
+ * Thin fetch wrapper for the Wayfinder API. Every response is validated
  * with the shared Zod schemas before it reaches the app.
  *
  * Base URL comes from EXPO_PUBLIC_API_URL (.env, gitignored). No secrets are
@@ -153,7 +153,7 @@ async function fetchJson(
     if (error instanceof ApiRequestError) throw error;
     throw new ApiRequestError(
       'network_error',
-      "Can't reach the Trip Planner API. Check your connection and try again."
+      "Can't reach the Wayfinder API. Check your connection and try again."
     );
   } finally {
     clearTimeout(timeout);

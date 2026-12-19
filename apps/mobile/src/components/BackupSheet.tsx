@@ -58,7 +58,7 @@ export function BackupSheet({ close }: { close: () => void }) {
         <>
           <Txt style={ui.muted}>Sign in to back up your trips or restore a saved copy.</Txt>
           <Txt kind="bodySm">
-            Preview accounts require your Supabase team email. Use a separate Trip Planner password.
+            Preview accounts require your Supabase team email. Use a separate Wayfinder password.
           </Txt>
           <Field
             accessibilityLabel="Email"

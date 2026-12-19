@@ -8,13 +8,11 @@ import { itineraryText } from '@/services/itinerary';
 import type { Ticket } from '@/services/journey';
 import { available, discardTickets, renderPdf, ticketFile } from '@/services/vault';
 import { useTripStore } from '@/store/tripStore';
-import { colors } from '@/theme/tokens';
+import { itineraryHtml } from '@/services/itineraryHtml';
 import { ActionButton } from './ActionButton';
 import { usePlan } from './TripContext';
 import { Txt, ui } from './Wayfinder';
 
-const escape = (v: string) =>
-  v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 export function OfflinePack() {
   const plan = usePlan();
   const edit = useTripStore((s) => s.editKit);
@@ -28,17 +26,7 @@ export function OfflinePack() {
     let target: Ticket | undefined;
     try {
       if (save && ready !== files.length) throw Error('Reattach missing tickets before saving.');
-      const tasks = save ? (kit?.tasks ?? []).map((t) => (t.done ? '[x] ' : '[ ] ') + t.title) : [];
-      const text = [itineraryText(plan), ...tasks].join('\n');
-      const html =
-        '<!doctype html><html><head><meta charset="utf-8"><style>body{padding:5%;font:16px/1.6 sans-serif;color:' +
-        colors.onCanvas +
-        '}h1{color:' +
-        colors.accentText +
-        '}p{white-space:pre-wrap;overflow-wrap:anywhere}</style></head>' +
-        '<body><h1>Wayfinder</h1><p>' +
-        escape(text) +
-        '</p></body></html>';
+      const html = itineraryHtml(plan, save ? 'private' : 'share');
       const { uri } = await printToFileAsync({ html });
       const temp = new File(uri);
       if (!save) {
