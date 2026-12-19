@@ -1,3 +1,4 @@
+import { distanceLabel, usePreferences } from '@/services/preferences';
 import type { ReactNode } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { checkOpening, fmtMin } from '@trip/optimizer';
@@ -45,6 +46,7 @@ export function TimelineDaySection({
   edit: (id: string) => void;
 }) {
   const { trip } = usePlan();
+  const unit = usePreferences((s) => s.unit);
   const toggle = useTripStore((s) => s.toggle);
   return (
     <View>
@@ -77,8 +79,7 @@ export function TimelineDaySection({
                         ? city + ' · Transfer time excluded'
                         : Math.round(travelMin) +
                           ' min · ' +
-                          km.toFixed(1) +
-                          ' km' +
+                          distanceLabel(km, unit) +
                           (waitMin >= 1 ? ' · Wait ' + Math.round(waitMin) + ' min' : '')}
                     </Txt>
                   </View>

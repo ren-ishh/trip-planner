@@ -1,3 +1,4 @@
+import { Distance } from '@/components/Distance';
 import { GooglePlaceDiscovery } from '@/components/GooglePlaceDiscovery';
 import { CityDiscovery } from '@/components/CityDiscovery';
 import { haversineKm } from '@trip/optimizer';
@@ -72,7 +73,7 @@ export default function Explore() {
                     </Txt>
                   </View>
                   <Txt kind="bodySm">
-                    {r.nights} nights · {Math.round(km)} km straight line
+                    {r.nights} nights · <Distance km={km} digits={0} /> straight line
                   </Txt>
                   <View style={[ui.wrap, { rowGap: 6 }]}>
                     {r.stops.map((stop, index) => (
