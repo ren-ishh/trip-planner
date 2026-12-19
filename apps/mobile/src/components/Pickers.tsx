@@ -1,3 +1,6 @@
+import { apiGet } from '@/services/api';
+import { z } from 'zod';
+import { MapCredits } from './DiscoveryStatus';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { LatLng } from '@trip/shared';
@@ -48,6 +51,10 @@ export function Coordinates({
     </View>
   );
 }
+const cityResults = z.object({ cities:z.array(z.object({
+  name:z.string().min(1).max(100),region:z.string(),location:LatLng,source:z.literal('osm'),
+})).max(8) });
+
 export function CityPicker({
   label,
   close,
@@ -64,6 +71,17 @@ export function CityPicker({
   const point = readPoint(lat, lng);
   const key = query.trim().toLowerCase();
   const matches = matchCities(key);
+  const [loading,setLoading] = useState(false);
+  const [found,setFound] = useState<{key:string;results:z.infer<typeof cityResults>['cities'];failed:boolean}>();
+  const current = found?.key===key ? found : undefined;
+  async function lookup() {
+    setLoading(true);
+    try {
+      const data = await apiGet('/cities',cityResults,{q:query.trim()});
+      setFound({key,results:data.cities,failed:false});
+    } catch { setFound({key,results:[],failed:true}); }
+    finally {setLoading(false);}
+  }
   return (
     <Sheet title={label} close={close}>
       <UniversalSearchBar
@@ -72,7 +90,18 @@ export function CityPicker({
         onChangeText={setQuery}
         autoFocus
       />
-      {manual || !matches.length ? (
+      {!manual && key.length >= 3 && <>
+        <ActionButton secondary icon="search" label="Search worldwide" loading={loading} onPress={lookup} />
+        {current && (current.results.length ? <>
+          <MapCredits />
+          {current.results.map(city => <Tap key={city.name+city.region}
+            onPress={()=>pick({name:city.name,location:city.location})} style={[ui.line,{gap:3,paddingVertical:10}]}>
+            <Txt kind="labelLg">{city.name}</Txt>
+            <Txt kind="bodySm">{city.region}</Txt>
+          </Tap>)}
+        </> : <Txt kind="bodySm">{current.failed ? 'City search unavailable. Use a saved city or coordinates.' : 'No online matches. Try the nearest town.'}</Txt>)}
+      </>}
+      {manual ? (
         <>
           <Txt kind="labelLg">Use your own coordinates</Txt>
           <Txt kind="bodySm">
@@ -99,7 +128,7 @@ export function CityPicker({
               Add a city by coordinates
             </Txt>
           </Tap>
-          <Txt kind="bodySm">{key ? 'Matching cities' : 'Popular cities'}</Txt>
+          {!!matches.length && <Txt kind="bodySm">{key ? 'Saved cities' : 'Popular cities'}</Txt>}
           {matches.map((city) => (
             <Tap
               key={city.name}

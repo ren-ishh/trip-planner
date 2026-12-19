@@ -92,7 +92,7 @@ export function booking(kind: keyof typeof templates, s: Segment, leg: Leg, name
 
 // Static station times from https://erail.in/train-enquiry/{number}, checked
 // 2026-12-19. Always verify days, times and tickets with the operator.
-const timetable: [string, string, string, string, string, string, string, number?][] = [
+export const timetable: [string, string, string, string, string, string, string, number?][] = [
   ['12015','Delhi','NDLS','06:10','Jaipur','JP','10:35'],
   ['12015','Delhi','NDLS','06:10','Ajmer','AII','12:50'],
   ['12015','Jaipur','JP','10:45','Ajmer','AII','12:50'],

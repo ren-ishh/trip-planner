@@ -218,3 +218,10 @@ test('group projection defaults to private tasks and merges offline toggles with
   expect(latest().kit.tasks[0].done).toBe(true);
   expect(latest().items[0].visited).toBe(true);
 });
+
+test('SQLite returns static timetable entries offline and applies the weekday filter',async()=>{
+  const { savedTrains } = await import('../src/storage/trains');
+  const segment = { from:{name:'Jaipur'},to:{name:'Delhi'},date:'2026-12-19' };
+  expect((await savedTrains(segment)).map(t=>t.number)).toEqual(['12985','12016']);
+  expect(await savedTrains({...segment,from:{name:'Bengaluru'},to:{name:'Mysuru'},date:'2026-12-24'})).toEqual([]);
+});

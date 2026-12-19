@@ -1,5 +1,6 @@
+import { savedTrains } from '@/storage/trains';
 import { HHMM, PlacesResponse, type LatLng, type Place } from '@trip/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import { apiGet } from '@/services/api';
 import { blankLeg, booking, centrality, clock, drive, minute, modes, pointAlong, roadSchema, trains,
@@ -30,7 +31,13 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
   const edit = useTripStore(state => state.editKit);
   const driving = leg.mode === 'own_vehicle';
   const train = leg.mode === 'train';
-  const options = trains(s);
+  const [options,setOptions] = useState(() => trains(s));
+  useEffect(() => {
+    if (!train) return;
+    let open = true;
+    void savedTrains(s).then(rows=>{if (open) setOptions(rows);}).catch(()=>{ /* bundled times remain usable */ });
+    return () => {open=false;};
+  },[train,s]);
   const numeric = (v: string) => Number(v.trim().replace(',','.'));
   const ready = !driving || (numeric(efficiency) > 0 && numeric(fuel) >= 0 && !!fuel.trim() &&
     (!km || numeric(km)>0) && numeric(toll)>=0 && [efficiency,fuel,toll,km].every(v => Number.isFinite(numeric(v))));
@@ -123,8 +130,8 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
     <ActionButton label="Save journey" icon="check" onPress={save} disabled={!valid || loading} />
     <ActionButton secondary label={driving ? 'Directions' : train ? 'Check IRCTC' : 'Search ' + modes[leg.mode].toLowerCase() + 's'}
       onPress={() => openLink(booking(driving ? 'road' : leg.mode as 'train'|'bus'|'flight',s,leg))} />
-    {options.length > 0 && train && <Tap onPress={() => openLink('https://erail.in/train-enquiry/' + options[0].number)}>
-      <Txt style={ui.accent}>Timetable source · eRail</Txt></Tap>}
+    {train && options.map(t => <Tap key={t.number} onPress={() => openLink('https://erail.in/train-enquiry/' + t.number)}>
+      <Txt style={ui.accent}>Timetable source · eRail {t.number}</Txt></Tap>)}
   </Sheet>;
 }
 
