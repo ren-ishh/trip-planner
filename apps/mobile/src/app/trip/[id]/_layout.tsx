@@ -2,13 +2,69 @@ import { syncGroup } from '@/services/group';
 import { useEffect } from 'react';
 import { useConnection } from '@/services/connection';
 import { Tabs, router, useLocalSearchParams } from 'expo-router';
+import { ScrollView } from 'react-native';
 import { AppState, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionButton } from '@/components/ActionButton';
 import { EmptyState, IconButton, Tap, Txt, ui } from '@/components/Wayfinder';
-import { SegmentedTabs, TripContext } from '@/components/TripContext';
+import { TripContext } from '@/components/TripContext';
 import { useTripStore } from '@/store/tripStore';
 import { shortRange } from '@/utils/dateHelpers';
+import { colors as c } from '@/theme/tokens';
+
+const TABS = ['Places', 'Timeline', 'Transport', 'Stays', 'Map'] as const;
+
+function ScrollableSegmentedTabs({
+  active,
+  select,
+}: {
+  active: number;
+  select: (index: number) => void;
+}) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{
+        paddingHorizontal: 20,
+        paddingBottom: 10,
+        gap: 2,
+        backgroundColor: c.stoneTrack,
+        borderRadius: 28,
+        alignItems: 'center',
+      }}
+    >
+      {TABS.map((label, i) => (
+        <Tap
+          key={label}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: i === active }}
+          style={[
+            ui.flex,
+            { minWidth: 70, paddingHorizontal: 12, paddingVertical: 8 },
+          ]}
+          onPress={() => select(i)}
+        >
+          <View
+            style={{
+              backgroundColor: i === active ? c.surface : c.stoneTrack,
+              minHeight: 40,
+              minWidth: 70,
+              borderRadius: 22,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 10,
+            }}
+          >
+            <Txt kind="labelMd" style={i !== active && ui.muted} numberOfLines={1}>
+              {label}
+            </Txt>
+          </View>
+        </Tap>
+      ))}
+    </ScrollView>
+  );
+}
 
 export default function TripLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -83,7 +139,7 @@ export default function TripLayout() {
           backBehavior="none"
           screenOptions={{ headerShown: false, tabBarPosition: 'top', sceneStyle: ui.page }}
           tabBar={({ state, navigateToTab }) => (
-            <SegmentedTabs
+            <ScrollableSegmentedTabs
               active={state.index}
               select={(i) => navigateToTab(state.routes[i].key)}
             />
@@ -91,8 +147,9 @@ export default function TripLayout() {
         >
           <Tabs.Screen name="places" />
           <Tabs.Screen name="timeline" />
+          <Tabs.Screen name="transport" />
+          <Tabs.Screen name="stays" />
           <Tabs.Screen name="map" />
-          <Tabs.Screen name="travel" />
         </Tabs>
       </SafeAreaView>
     </TripContext.Provider>

@@ -10,7 +10,7 @@ import * as SQLite from 'expo-sqlite';
  * Soft deletes keep related rows available for a later sync.
  */
 const DATABASE_NAME = 'trip-planner.db';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -110,8 +110,24 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
     }
     await txn.execAsync(`
       ALTER TABLE trips ADD COLUMN summary_json TEXT;
-      PRAGMA user_version = ${SCHEMA_VERSION};
     `);
+    if ((row?.user_version ?? 0) < 3) {
+      await txn.execAsync(`
+        CREATE TABLE IF NOT EXISTS sync_outbox (
+          id TEXT PRIMARY KEY NOT NULL,
+          table_name TEXT NOT NULL,
+          record_id TEXT NOT NULL,
+          op TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sync_outbox_table ON sync_outbox(table_name, record_id);
+      `);
+    }
+    await txn.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   });
 }
 
@@ -438,5 +454,64 @@ export async function getCachedPlaces(
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
+  }
+}
+
+export async function enqueueSync(
+  tableName: string,
+  recordId: string,
+  op: 'insert' | 'update' | 'delete',
+  payload: unknown
+): Promise<void> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `INSERT INTO sync_outbox (id, table_name, record_id, op, payload_json, attempts, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       op=excluded.op, payload_json=excluded.payload_json, attempts=excluded.attempts, updated_at=excluded.updated_at`,
+    recordId,
+    tableName,
+    recordId,
+    op,
+    JSON.stringify(payload),
+    now,
+    now
+  );
+}
+
+export async function getPendingSync(): Promise<Array<{
+  id: string;
+  table_name: string;
+  record_id: string;
+  op: string;
+  payload_json: string;
+  attempts: number;
+  last_error: string | null;
+}>> {
+  const db = await getDb();
+  return db.getAllAsync(
+    'SELECT * FROM sync_outbox ORDER BY created_at ASC'
+  );
+}
+
+export async function markSyncAttempt(
+  id: string,
+  attempts: number,
+  lastError: string | null,
+  success: boolean
+): Promise<void> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  if (success) {
+    await db.runAsync('DELETE FROM sync_outbox WHERE id = ?', id);
+  } else {
+    await db.runAsync(
+      'UPDATE sync_outbox SET attempts = ?, last_error = ?, updated_at = ? WHERE id = ?',
+      attempts,
+      lastError ?? null,
+      now,
+      id
+    );
   }
 }
