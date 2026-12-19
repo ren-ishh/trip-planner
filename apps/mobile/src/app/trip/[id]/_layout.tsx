@@ -1,5 +1,8 @@
+import { syncGroup } from '@/services/group';
+import { useEffect } from 'react';
+import { useConnection } from '@/services/connection';
 import { Tabs, router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionButton } from '@/components/ActionButton';
 import { EmptyState, IconButton, Tap, Txt, ui } from '@/components/Wayfinder';
@@ -9,8 +12,27 @@ import { shortRange } from '@/utils/dateHelpers';
 
 export default function TripLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const status = useConnection((s) => s.status);
   const plan = useTripStore((s) => s.plans.find((p) => p.trip.id === id));
   const { error, clear } = useTripStore();
+  useEffect(() => {
+    if (!id) return;
+    const refresh = () => {
+      if (AppState.currentState === 'active') void syncGroup(id);
+    };
+    refresh();
+    const sub = AppState.addEventListener('change', refresh);
+    const timer = setInterval(refresh, 20000);
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [id]);
+  useEffect(() => {
+    if (!plan) return;
+    const timer = setTimeout(() => void syncGroup(id), 1800);
+    return () => clearTimeout(timer);
+  }, [id, plan]);
   function home() {
     router.dismissTo('/');
   }
@@ -40,8 +62,8 @@ export default function TripLayout() {
             </Txt>
             <Txt kind="labelSm">
               {shortRange(trip.startDate, trip.endDate)} ·{' '}
-              <Txt kind="labelSm" style={ui.sage}>
-                Saved on device
+              <Txt kind="labelSm" style={status === 'Online' ? ui.sage : ui.muted}>
+                {status}
               </Txt>
             </Txt>
           </View>
@@ -70,6 +92,7 @@ export default function TripLayout() {
           <Tabs.Screen name="places" />
           <Tabs.Screen name="timeline" />
           <Tabs.Screen name="map" />
+          <Tabs.Screen name="travel" />
         </Tabs>
       </SafeAreaView>
     </TripContext.Provider>

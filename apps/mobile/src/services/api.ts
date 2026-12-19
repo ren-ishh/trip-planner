@@ -1,15 +1,20 @@
 import * as Shared from '@trip/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 /**
- * Thin fetch wrapper for the Trip Planner API. Every response is validated
+ * Thin fetch wrapper for the Wayfinder API. Every response is validated
  * with the shared Zod schemas before it reaches the app.
  *
  * Base URL comes from EXPO_PUBLIC_API_URL (.env, gitignored). No secrets are
  * shipped in the app bundle.
  */
 const DEFAULT_API_URL = 'https://api.renish474.workers.dev';
-const DEFAULT_TIMEOUT_MS = 7_000;
+const DEFAULT_TIMEOUT_MS = 12_000;
+
+// There is no Health schema in shared. The worker returns exactly { ok: true }.
+const health = z.object({ ok: z.literal(true) });
+export const checkHealth = (signal?: AbortSignal) =>
+  apiGet('/health', health, undefined, { signal, timeoutMs: 8000 });
 
 export type ApiParams = Record<string, string | number | undefined | null>;
 
@@ -27,7 +32,22 @@ export class ApiRequestError extends Error {
 
 export function getApiBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
-  return (configured && configured.length > 0 ? configured : DEFAULT_API_URL).replace(/\/+$/, '');
+  if (!configured) return DEFAULT_API_URL;
+  // A developer's local Worker must never become the API for a standalone build.
+  try {
+    const url = new URL(configured);
+    const dev = typeof __DEV__ !== 'undefined' && __DEV__;
+    if (
+      !dev &&
+      (url.protocol !== 'https:' ||
+        /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(url.hostname))
+    ) {
+      return DEFAULT_API_URL;
+    }
+    return configured.replace(/\/+$/, '');
+  } catch {
+    return DEFAULT_API_URL;
+  }
 }
 
 export function buildUrl(path: string, params?: ApiParams): string {
@@ -125,7 +145,7 @@ async function fetchJson(
 
     return body;
   } catch (error) {
-    if (isAbortError(error)) {
+    if (isAbortError(error) || controller.signal.aborted) {
       // Caller cancelled (screen unmounted, new query) - let react-query ignore it.
       if (externalSignal?.aborted) throw error;
       throw new ApiRequestError('timeout', 'The server took too long to respond. Try again.');
@@ -133,7 +153,7 @@ async function fetchJson(
     if (error instanceof ApiRequestError) throw error;
     throw new ApiRequestError(
       'network_error',
-      "Can't reach the Trip Planner API. Check your connection and try again."
+      "Can't reach the Wayfinder API. Check your connection and try again."
     );
   } finally {
     clearTimeout(timeout);

@@ -22,8 +22,10 @@ const travelTypes = { adults: 'Adults', children: 'Children', seniors: 'Seniors'
 export function TripSetupForm({
   plan,
   template,
+  seed,
 }: {
   plan?: Plan;
+  seed?: { destination: Trip['destinations'][number]; place: { name: string } };
   template?: (typeof routes)[number];
 }) {
   const trip = plan?.trip;
@@ -34,7 +36,7 @@ export function TripSetupForm({
     trip ? { name: trip.originName, location: trip.origin } : template?.origin
   );
   const [stops, setStops] = useState<Point[]>(
-    () => trip?.destinations ?? template?.stops.map(newPoint) ?? []
+    () => trip?.destinations ?? template?.stops.map(newPoint) ?? (seed ? [seed.destination] : [])
   );
   const [start, setStart] = useState(trip?.startDate ?? todayStr());
   const [end, setEnd] = useState(trip?.endDate ?? addDays(start, template?.nights ?? 4));
@@ -96,18 +98,21 @@ export function TripSetupForm({
     }
     try {
       const id = trip?.id ?? randomUUID();
-      const ok = await save({
-        id,
-        title: title.trim() || suggestion,
-        origin: origin.location,
-        originName: origin.name,
-        startDate: start,
-        endDate: end,
-        pace,
-        travelers,
-        status: trip?.status ?? 'draft',
-        destinations: stops.map((stop, order) => ({ ...stop, order, nights: split[order] })),
-      });
+      const ok = await save(
+        {
+          id,
+          title: title.trim() || suggestion,
+          origin: origin.location,
+          originName: origin.name,
+          startDate: start,
+          endDate: end,
+          pace,
+          travelers,
+          status: trip?.status ?? 'draft',
+          destinations: stops.map((stop, order) => ({ ...stop, order, nights: split[order] })),
+        },
+        seed?.destination.id
+      );
       if (ok) {
         if (trip && router.canGoBack()) router.back();
         else router.replace({ pathname: '/trip/[id]/places', params: { id } });
@@ -153,6 +158,11 @@ export function TripSetupForm({
         >
           <View style={styles.group}>
             <Txt kind="titleMd">Route</Txt>
+            {seed && stops.some((s) => s.id === seed.destination.id) && (
+              <Txt kind="labelMd" style={ui.sage}>
+                Includes {seed.place.name}
+              </Txt>
+            )}
             <View style={[ui.card, { paddingHorizontal: 16 }]}>
               {[origin, ...(stops.length ? stops : [undefined])].map((city, i) => (
                 <View key={i} style={ui.row}>

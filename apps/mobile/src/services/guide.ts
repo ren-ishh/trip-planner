@@ -13,6 +13,11 @@ const coordinates: Record<string, [number, number]> = {
   Kochi: [9.9312, 76.2673],
   Munnar: [10.0889, 77.0595],
   Alleppey: [9.4981, 76.3388],
+  Kozhikode: [11.2588, 75.7804],
+  Thrissur: [10.5276, 76.2144],
+  Thekkady: [9.6031, 77.1615],
+  Kovalam: [8.4004, 76.9787],
+  Kannur: [11.8745, 75.3704],
   Goa: [15.4909, 73.8278],
   Mumbai: [19.076, 72.8777],
   Pune: [18.5204, 73.8567],
@@ -73,6 +78,8 @@ const aliases: Record<string, string> = {
   puducherry: 'Pondicherry',
   bombay: 'Mumbai',
   panaji: 'Goa',
+  calicut: 'Kozhikode',
+  trivandrum: 'Thiruvananthapuram',
 };
 export const cities = Object.entries(coordinates).map(([name, [lat, lng]]) => ({
   name,
@@ -81,6 +88,44 @@ export const cities = Object.entries(coordinates).map(([name, [lat, lng]]) => ({
 export function findCity(value: string) {
   const key = value.toLowerCase().trim();
   return cities.find((c) => c.name === aliases[key] || c.name.toLowerCase() === key);
+}
+
+// A state is not a search point. Let the traveler pick a city within it.
+const regions: Record<string, string[]> = {
+  Kerala: [
+    'Kochi',
+    'Munnar',
+    'Alleppey',
+    'Wayanad',
+    'Thiruvananthapuram',
+    'Varkala',
+    'Kozhikode',
+    'Thrissur',
+    'Thekkady',
+    'Kovalam',
+    'Kannur',
+  ],
+  Rajasthan: ['Jaipur', 'Udaipur', 'Jodhpur', 'Jaisalmer', 'Pushkar', 'Ajmer'],
+  Karnataka: ['Bengaluru', 'Mysuru', 'Coorg', 'Hampi'],
+  Gujarat: ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot'],
+  Maharashtra: ['Mumbai', 'Pune'],
+  'Tamil Nadu': ['Chennai', 'Ooty'],
+  'Himachal Pradesh': ['Manali', 'Shimla'],
+};
+
+export function matchCities(value: string) {
+  const key = value.trim().toLowerCase();
+  if (!key) return cities;
+  const region = Object.keys(regions).find(
+    (r) => key.length >= 3 && r.toLowerCase().startsWith(key)
+  );
+  const exact = findCity(key);
+  return cities.filter(
+    (city) =>
+      city === exact ||
+      city.name.toLowerCase().includes(key) ||
+      (region && regions[region].includes(city.name))
+  );
 }
 
 // Editorial offline guide. Coordinates are approximate, durations are planning
@@ -166,19 +211,21 @@ const guide: Record<string, Entry[]> = {
 };
 export function localGuide(city: string): Stop[] {
   const name = findCity(city)?.name ?? city;
-  return (Object.hasOwn(guide, name) ? guide[name] : []).map(([title, lat, lng, durationMin, category, open, close]) => ({
-    id: 'guide:' + name + ':' + title,
-    name: title,
-    location: { lat, lng },
-    durationMin,
-    category,
-    openingHours:
-      open && close ? Array.from({ length: 7 }, (_, day) => ({ day, open, close })) : null,
-    source: 'guide',
-    photoRef: null,
-    rating: null,
-    ratingCount: null,
-  }));
+  return (Object.hasOwn(guide, name) ? guide[name] : []).map(
+    ([title, lat, lng, durationMin, category, open, close]) => ({
+      id: 'guide:' + name + ':' + title,
+      name: title,
+      location: { lat, lng },
+      durationMin,
+      category,
+      openingHours:
+        open && close ? Array.from({ length: 7 }, (_, day) => ({ day, open, close })) : null,
+      source: 'guide',
+      photoRef: null,
+      rating: null,
+      ratingCount: null,
+    })
+  );
 }
 
 export function splitNights(origin: City | undefined, stops: City[], total: number) {

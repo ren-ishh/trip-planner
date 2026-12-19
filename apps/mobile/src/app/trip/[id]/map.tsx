@@ -1,3 +1,4 @@
+import { RouteSketch } from '@/components/RouteSketch';
 import { haversineKm } from '@trip/optimizer';
 import { router } from 'expo-router';
 import { directionsLink, itineraryText } from '@/services/itinerary';
@@ -11,7 +12,8 @@ import { eachDay, formatDayHeader, pluralize } from '@/utils/dateHelpers';
 
 function directions(point: { lat: number; lng: number }) {
   void Linking.openURL(directionsLink(point)).catch(() =>
-    Alert.alert('Could not open directions', 'Check your browser or maps app and try again.'));
+    Alert.alert('Could not open directions', 'Check your browser or maps app and try again.')
+  );
 }
 
 export default function RouteOverview() {
@@ -22,15 +24,28 @@ export default function RouteOverview() {
   return (
     <ScrollView contentContainerStyle={[ui.content, { paddingTop: 8 }]}>
       <View style={ui.between}>
-        <Txt kind="headlineMd" style={ui.flex}>Route overview</Txt>
-        <Tap style={ui.row} accessibilityLabel="Share itinerary" onPress={() =>
-          void Share.share({ message: itineraryText(plan) }).catch(() => Alert.alert('Could not open sharing.'))}>
+        <Txt kind="headlineMd" style={ui.flex}>
+          Route overview
+        </Txt>
+        <Tap
+          style={ui.row}
+          accessibilityLabel="Share itinerary"
+          onPress={() =>
+            void Share.share({ message: itineraryText(plan) }).catch(() =>
+              Alert.alert('Could not open sharing.')
+            )
+          }
+        >
           <Icon name="share" size={19} color={c.accentText} />
-          <Txt kind="labelLg" style={ui.accent}>Share</Txt>
+          <Txt kind="labelLg" style={ui.accent}>
+            Share
+          </Txt>
         </Tap>
       </View>
+      <RouteSketch directions={directions} />
       <Txt kind="bodySm">
-        Tap a city or stop for directions in Google Maps. City distances are straight-line estimates.
+        Tap a city or stop for directions in Google Maps. City distances are straight-line
+        estimates.
       </Txt>
       <View style={[ui.card, { padding: 18, gap: 8 }]}>
         {cities.map((city, i) => (
@@ -45,7 +60,11 @@ export default function RouteOverview() {
                 </Txt>
               </View>
             )}
-            <Tap style={ui.row} accessibilityLabel={'Directions to ' + city.name} onPress={() => directions(city.location)}>
+            <Tap
+              style={ui.row}
+              accessibilityLabel={'Directions to ' + city.name}
+              onPress={() => directions(city.location)}
+            >
               <Icon name={i ? 'location_on' : 'near_me'} color={i ? c.accent : c.primary} />
               <View style={ui.flex}>
                 <Txt kind="labelLg">{city.name}</Txt>
@@ -61,14 +80,22 @@ export default function RouteOverview() {
           </View>
         ))}
       </View>
-      {!!plan.items.length && !plan.summary && plan.items.map(({ id, place }) => (
-        <Tap key={id} style={[ui.row, ui.line]} onPress={() => directions(place.location)}
-          disabled={place.source === 'custom' && place.approximate}>
-          <Icon name="near_me" color={c.accentText} size={18} />
-          <Txt style={ui.flex}>{place.name}</Txt>
-          <Txt kind="labelSm">{place.source === 'custom' && place.approximate ? 'Approximate' : 'Directions'}</Txt>
-        </Tap>
-      ))}
+      {!!plan.items.length &&
+        !plan.summary &&
+        plan.items.map(({ id, place }) => (
+          <Tap
+            key={id}
+            style={[ui.row, ui.line]}
+            onPress={() => directions(place.location)}
+            disabled={place.source === 'custom' && place.approximate}
+          >
+            <Icon name="near_me" color={c.accentText} size={18} />
+            <Txt style={ui.flex}>{place.name}</Txt>
+            <Txt kind="labelSm">
+              {place.source === 'custom' && place.approximate ? 'Approximate' : 'Directions'}
+            </Txt>
+          </Tap>
+        ))}
       {!plan.summary && (
         <ActionButton
           label={plan.items.length ? 'Review places' : 'Choose places'}
@@ -86,9 +113,13 @@ export default function RouteOverview() {
             <View key={date} style={{ gap: 12 }}>
               <Txt kind="titleMd">{formatDayHeader(date, i)}</Txt>
               {stops.map(({ item, city, km }, index) => (
-                <Tap key={item.id} accessibilityLabel={'Directions to ' + item.place.name}
+                <Tap
+                  key={item.id}
+                  accessibilityLabel={'Directions to ' + item.place.name}
                   disabled={item.place.source === 'custom' && item.place.approximate}
-                  onPress={() => directions(item.place.location)} style={[ui.row, ui.line, { paddingTop: 12 }]}>
+                  onPress={() => directions(item.place.location)}
+                  style={[ui.row, ui.line, { paddingTop: 12 }]}
+                >
                   <View
                     style={{
                       width: 32,

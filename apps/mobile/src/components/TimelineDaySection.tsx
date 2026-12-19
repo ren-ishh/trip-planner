@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { checkOpening, fmtMin } from '@trip/optimizer';
 import { dayStops, type Item } from '@/store/plan';
@@ -36,7 +37,9 @@ export function TimelineDaySection({
   stops,
   date,
   edit,
+  before,
 }: {
+  before?: (index: number) => ReactNode;
   stops: ReturnType<typeof dayStops>;
   date: string;
   edit: (id: string) => void;
@@ -53,81 +56,89 @@ export function TimelineDaySection({
         const newCity = index > 0 && stops[index - 1].city !== city;
         const estimate = place.source === 'custom' && place.approximate;
         return (
-          <View key={item.id} style={styles.row}>
-            <View style={styles.rail}>
-              {index > 0 && <View style={[styles.line, { height: 44 }]} />}
-              <Txt kind="labelMd">{fmtMin(startMin)}</Txt>
-              {index < stops.length - 1 && <View style={[styles.line, ui.flex]} />}
-            </View>
-            <View style={ui.flex}>
-              {index > 0 && (
-                <View style={[ui.row, { minHeight: 52 }]}>
-                  <Icon
-                    name={newCity ? 'location_on' : 'directions_car'}
-                    size={17}
-                    color={c.onSurfaceMuted}
-                  />
-                  <Txt kind="bodySm" style={ui.flex}>
-                    {newCity
-                      ? city + ' · Transfer time excluded'
-                      : Math.round(travelMin) +
-                        ' min · ' +
-                        km.toFixed(1) +
-                        ' km' +
-                        (waitMin >= 1 ? ' · Wait ' + Math.round(waitMin) + ' min' : '')}
-                  </Txt>
-                </View>
-              )}
-              <View style={[ui.card, { padding: 13, paddingBottom: 0 }]}>
-                <View style={ui.row}>
-                  <Photo place={place} city={city} size={52} />
-                  <View style={[ui.flex, { gap: 4 }]}>
-                    <Txt kind="labelLg" style={visited && ui.muted}>
-                      {place.name}
+          <View key={item.id}>
+            {before?.(index)}
+            <View style={styles.row}>
+              <View style={styles.rail}>
+                {index > 0 && <View style={[styles.line, { height: 44 }]} />}
+                <Txt kind="labelMd">{fmtMin(startMin)}</Txt>
+                {index < stops.length - 1 && <View style={[styles.line, ui.flex]} />}
+              </View>
+              <View style={ui.flex}>
+                {index > 0 && (
+                  <View style={[ui.row, { minHeight: 52 }]}>
+                    <Icon
+                      name={newCity ? 'location_on' : 'directions_car'}
+                      size={17}
+                      color={c.onSurfaceMuted}
+                    />
+                    <Txt kind="bodySm" style={ui.flex}>
+                      {newCity
+                        ? city + ' · Transfer time excluded'
+                        : Math.round(travelMin) +
+                          ' min · ' +
+                          km.toFixed(1) +
+                          ' km' +
+                          (waitMin >= 1 ? ' · Wait ' + Math.round(waitMin) + ' min' : '')}
                     </Txt>
-                    <Txt kind="labelSm">
-                      {fmtMin(startMin)} – {fmtMin(endMin)}
-                    </Txt>
-                    <Txt kind="labelSm">{formatDuration(place.durationMin)}</Txt>
                   </View>
-                </View>
-                <Txt
-                  kind="labelSm"
-                  style={[
-                    { marginTop: 10 },
-                    place.openingHours?.length ? (fits ? ui.sage : ui.accent) : ui.muted,
-                  ]}
-                >
-                  {place.openingHours?.length
-                    ? fits
-                      ? 'Open · Fits window'
-                      : 'Check hours'
-                    : 'Hours unknown'}
-                  {estimate
-                    ? ' · City center estimate'
-                    : place.source === 'fixture'
-                      ? ' · Sample data'
-                      : ''}
-                </Txt>
-                <View style={ui.between}>
-                  <Tap
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={'Visited ' + place.name}
-                    accessibilityState={{ checked: visited }}
-                    style={ui.row}
-                    onPress={() => void toggle(trip.id, item.id)}
-                  >
-                    <View style={[styles.check, visited && styles.done]}>
-                      {visited && <Icon name="check" color={c.surface} size={16} />}
+                )}
+                <View style={[ui.card, { padding: 13, paddingBottom: 0 }]}>
+                  <View style={ui.row}>
+                    <Photo place={place} city={city} size={52} />
+                    <View style={[ui.flex, { gap: 4 }]}>
+                      <Txt kind="labelLg" style={visited && ui.muted}>
+                        {place.name}
+                      </Txt>
+                      <Txt kind="labelSm">
+                        {fmtMin(startMin)} – {fmtMin(endMin)}
+                      </Txt>
+                      <Txt kind="labelSm">{formatDuration(place.durationMin)}</Txt>
                     </View>
-                    <Txt kind="labelMd" style={visited && ui.sage}>
-                      {visited ? 'Done' : 'Visited'}
-                    </Txt>
-                  </Tap>
-                  <Tap accessibilityLabel={'Edit visit length for ' + place.name} onPress={() => edit(item.id)}>
-                    <Txt kind="labelMd" style={ui.accent}>Edit</Txt>
-                  </Tap>
-                  <RemoveStop item={item} />
+                  </View>
+                  <Txt
+                    kind="labelSm"
+                    style={[
+                      { marginTop: 10 },
+                      place.openingHours?.length ? (fits ? ui.sage : ui.accent) : ui.muted,
+                    ]}
+                  >
+                    {place.openingHours?.length
+                      ? fits
+                        ? 'Open · Fits window'
+                        : 'Check hours'
+                      : 'Hours unknown'}
+                    {estimate
+                      ? ' · City center estimate'
+                      : place.source === 'fixture'
+                        ? ' · Sample data'
+                        : ''}
+                  </Txt>
+                  <View style={ui.between}>
+                    <Tap
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={'Visited ' + place.name}
+                      accessibilityState={{ checked: visited }}
+                      style={ui.row}
+                      onPress={() => void toggle(trip.id, item.id)}
+                    >
+                      <View style={[styles.check, visited && styles.done]}>
+                        {visited && <Icon name="check" color={c.surface} size={16} />}
+                      </View>
+                      <Txt kind="labelMd" style={visited && ui.sage}>
+                        {visited ? 'Done' : 'Visited'}
+                      </Txt>
+                    </Tap>
+                    <Tap
+                      accessibilityLabel={'Edit length and hours for ' + place.name}
+                      onPress={() => edit(item.id)}
+                    >
+                      <Txt kind="labelMd" style={ui.accent}>
+                        Edit
+                      </Txt>
+                    </Tap>
+                    <RemoveStop item={item} />
+                  </View>
                 </View>
               </View>
             </View>

@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "podspecPath": "native-apple/WayfinderPdf.podspec", "modules": ["WayfinderPdfModule"] },
+  "android": { "path": "native-android", "modules": ["com.renish.wayfinderpdf.WayfinderPdfModule"] }
+}
