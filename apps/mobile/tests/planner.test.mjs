@@ -5,7 +5,7 @@ import { useTripStore } from '../src/store/tripStore';
 import { signIn, saveBackup, useCloud, disconnect } from '../src/services/cloud';
 import { localGuide, routes } from '../src/services/guide';
 import { directionsLink, itineraryText } from '../src/services/itinerary';
-import { readPlans } from '../src/storage/sqlite';
+import { migrate, readPlans } from '../src/storage/sqlite';
 import { dayStops } from '../src/store/plan';
 import { getCurrentUserId } from '../src/services/identity';
 
@@ -22,28 +22,57 @@ vi.mock('expo-secure-store', () => {
     deleteItemAsync: async (key) => keys.delete(key),
   };
 });
+function sqliteAdapter(db) {
+  const adapter = {
+    execAsync: async (sql) => db.exec(sql),
+    getFirstAsync: async (sql, ...args) => db.prepare(sql).get(...args),
+    getAllAsync: async (sql, ...args) => db.prepare(sql).all(...args),
+    runAsync: async (sql, ...args) => db.prepare(sql).run(...args),
+    async withExclusiveTransactionAsync(fn) {
+      db.exec('BEGIN');
+      try {
+        await fn(adapter);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  return adapter;
+}
+
 vi.mock('expo-sqlite', () => ({
-  openDatabaseAsync: async () => {
-    const db = new DatabaseSync(':memory:');
-    const adapter = {
-      execAsync: async (sql) => db.exec(sql),
-      getFirstAsync: async (sql, ...args) => db.prepare(sql).get(...args),
-      getAllAsync: async (sql, ...args) => db.prepare(sql).all(...args),
-      runAsync: async (sql, ...args) => db.prepare(sql).run(...args),
-      async withExclusiveTransactionAsync(fn) {
-        db.exec('BEGIN');
-        try {
-          await fn(adapter);
-          db.exec('COMMIT');
-        } catch (error) {
-          db.exec('ROLLBACK');
-          throw error;
-        }
-      },
-    };
-    return adapter;
-  },
+  openDatabaseAsync: async () => sqliteAdapter(new DatabaseSync(':memory:')),
 }));
+
+test.each([0, 1, 2])('SQLite upgrades existing version %i without losing trips or metadata', async (version) => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const adapter = sqliteAdapter(db);
+    await migrate(adapter);
+    db.exec(`
+      INSERT INTO trips (
+        id, owner_id, title, origin_name, origin_lat, origin_lng, start_date, end_date,
+        pace, adults, children, seniors, status, updated_at, created_at, summary_json
+      ) VALUES ('trip', 'owner', 'Saved trip', 'Jaipur', 26, 75, '2026-12-19', '2026-12-20',
+        'balanced', 2, 0, 0, 'draft', 'later', 'original', '{}');
+      DROP TABLE sync_outbox;
+      PRAGMA user_version = ${version};
+    `);
+    if (version === 1) db.exec('ALTER TABLE app_meta DROP COLUMN dirty;');
+    await migrate(adapter);
+    await migrate(adapter);
+    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(3);
+    expect(db.prepare("SELECT title, created_at, updated_at, summary_json FROM trips").get()).toEqual({
+      title: 'Saved trip', created_at: 'original', updated_at: 'later', summary_json: '{}',
+    });
+    expect(db.prepare('PRAGMA table_info(app_meta)').all().map((column) => column.name)).toContain('dirty');
+    expect(db.prepare('SELECT COUNT(*) AS count FROM sync_outbox').get().count).toBe(0);
+  } finally {
+    db.close();
+  }
+});
 
 const state = useTripStore.getState;
 const latest = () => state().plans[0];

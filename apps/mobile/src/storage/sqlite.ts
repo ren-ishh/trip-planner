@@ -32,12 +32,15 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   return db;
 }
 
-async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
+export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
   if ((row?.user_version ?? 0) >= SCHEMA_VERSION) return;
 
   await db.withExclusiveTransactionAsync(async (txn) => {
-    if (!row?.user_version)
+    const lockedRow = await txn.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
+    const version = lockedRow?.user_version ?? 0;
+    if (version >= SCHEMA_VERSION) return;
+    if (version === 0)
       await txn.execAsync(`
     CREATE TABLE IF NOT EXISTS trips (
       id TEXT PRIMARY KEY NOT NULL,
@@ -95,25 +98,30 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `);
 
+    // Version 2 databases already have the sync columns; some older previews
+    // also added them before the version marker changed.
     const now = new Date().toISOString();
     for (const table of ['trips', 'destinations', 'itinerary_items', 'place_cache', 'app_meta']) {
-      if (table !== 'trips' && table !== 'itinerary_items') {
-        await txn.execAsync(`ALTER TABLE ${table} ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';`);
+      const columns = new Set(
+        (await txn.getAllAsync<{ name: string }>(`PRAGMA table_info(${table});`)).map(({ name }) => name)
+      );
+      const additions: [string, string][] = [
+        ['updated_at', "TEXT NOT NULL DEFAULT ''"],
+        ['created_at', "TEXT NOT NULL DEFAULT ''"],
+        ['deleted_at', 'TEXT'],
+        ['dirty', 'INTEGER NOT NULL DEFAULT 0'],
+      ];
+      if (table === 'trips') additions.push(['summary_json', 'TEXT']);
+      for (const [name, definition] of additions) {
+        if (!columns.has(name)) {
+          await txn.execAsync(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition};`);
+        }
       }
-      await txn.execAsync(`
-        ALTER TABLE ${table} ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
-        ALTER TABLE ${table} ADD COLUMN deleted_at TEXT;
-        ALTER TABLE ${table} ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0;
-      `);
       await txn.runAsync(`UPDATE ${table} SET updated_at = ? WHERE updated_at = ''`, now);
-      await txn.execAsync(`UPDATE ${table} SET created_at = updated_at;`);
+      await txn.execAsync(`UPDATE ${table} SET created_at = updated_at WHERE created_at = '';`);
     }
     await txn.execAsync(`
-      ALTER TABLE trips ADD COLUMN summary_json TEXT;
-    `);
-    if ((row?.user_version ?? 0) < 3) {
-      await txn.execAsync(`
-        CREATE TABLE IF NOT EXISTS sync_outbox (
+      CREATE TABLE IF NOT EXISTS sync_outbox (
           id TEXT PRIMARY KEY NOT NULL,
           table_name TEXT NOT NULL,
           record_id TEXT NOT NULL,
@@ -125,8 +133,7 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
           updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_sync_outbox_table ON sync_outbox(table_name, record_id);
-      `);
-    }
+    `);
     await txn.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   });
 }
