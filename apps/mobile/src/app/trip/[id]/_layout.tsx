@@ -72,6 +72,7 @@ export default function TripLayout() {
           <Tabs.Screen name="places" />
           <Tabs.Screen name="timeline" />
           <Tabs.Screen name="map" />
+          <Tabs.Screen name="travel" />
         </Tabs>
       </SafeAreaView>
     </TripContext.Provider>

@@ -32,7 +32,7 @@ export function SegmentedTabs({
         },
       ]}
     >
-      {['Places', 'Timeline', 'Map'].map((label, i) => (
+      {['Places', 'Timeline', 'Map', 'Travel'].map((label, i) => (
         <Tap
           key={label}
           accessibilityRole="tab"

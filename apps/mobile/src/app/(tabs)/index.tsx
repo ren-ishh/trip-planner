@@ -1,3 +1,4 @@
+import { discardTickets } from '@/services/vault';
 import { ConnectionButton } from '@/components/ConnectionButton';
 import { useCloud } from '@/services/cloud';
 import { useState } from 'react';
@@ -181,9 +182,15 @@ export default function Trips() {
             router.push({ pathname: '/trip/new', params: { edit: trip.id } });
           }} />
           <ActionButton label="Delete trip" secondary icon="delete" onPress={() =>
-            Alert.alert('Delete this trip?', 'This removes the itinerary and saved places for “' + trip.title + '”.', [
+            Alert.alert('Delete this trip?', 'This removes tickets, checklists, the itinerary and saved places for “' + trip.title + '”.', [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete', style: 'destructive', onPress: () => { close(); void remove(trip.id); } },
+              { text: 'Delete', style: 'destructive', onPress: async () => {
+                const tickets = plans.find(p => p.trip.id === trip.id)?.kit?.tickets ?? [];
+                close();
+                if (await remove(trip.id)) {
+                  try { discardTickets(tickets); } catch { Alert.alert('Couldn’t remove all ticket files.'); }
+                }
+              } },
             ])} />
         </Sheet>
       )}
