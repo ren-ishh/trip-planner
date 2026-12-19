@@ -33,7 +33,7 @@ export default function RootLayout() {
         <EmptyState
           icon="luggage"
           title="Can’t open your trips"
-          detail="Check available storage on this device and try again."
+          detail="Your saved trips couldn’t be loaded. Try again without clearing app data."
         >
           <ActionButton label="Try again" onPress={hydrate} />
         </EmptyState>
