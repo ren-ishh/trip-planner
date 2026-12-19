@@ -1,0 +1,1 @@
+Read AGENTS.md and the nearest folder AGENTS.md before editing. Follow docs/LOCAL_DEVELOPMENT.md for local emulator development, separate worktrees, bullet-point requests and explicit release authorization. Do not run cloud builds or publish updates during routine work.
