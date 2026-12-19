@@ -61,7 +61,7 @@ export function OfflinePack() {
       if (target) discardTickets([target]);
       Alert.alert(
         'Couldn’t prepare the PDF',
-        'Check storage and make sure all ticket files are available.'
+        'Check storage and make sure all ticket files are available.',
       );
     } finally {
       setBusy(false);
@@ -72,8 +72,8 @@ export function OfflinePack() {
       <View style={[ui.card, { padding: 16, gap: 10 }]}>
         <Txt kind="titleMd">Offline pack</Txt>
         <Txt kind="bodySm">
-          Schedule and checklist are saved on this device. {ready} of {files.length} ticket files
-          available.
+          Your schedule, stop coordinates, notes and checklist are saved on this device. {ready} of{' '}
+          {files.length} ticket files available.
         </Txt>
         {snapshot && (
           <Txt kind="labelMd" style={ui.sage}>
@@ -92,7 +92,8 @@ export function OfflinePack() {
       </View>
       <Txt kind="titleMd">Share itinerary</Txt>
       <Txt kind="bodySm">
-        Includes dates, journeys, stays and places. Tickets and checklist are excluded.
+        Includes dates, journeys, stays and places. Private notes, references, tickets and tasks are
+        excluded.
       </Txt>
       <View style={ui.row}>
         <View style={ui.flex}>
@@ -102,7 +103,7 @@ export function OfflinePack() {
             icon="share"
             onPress={() =>
               void Share.share({ message: itineraryText(plan) }).catch(() =>
-                Alert.alert('Couldn’t open sharing.')
+                Alert.alert('Couldn’t open sharing.'),
               )
             }
           />

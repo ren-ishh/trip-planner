@@ -1,3 +1,4 @@
+import { RouteReview } from '@/components/RouteReview';
 import { haversineKm } from '@trip/optimizer';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -23,19 +24,22 @@ function keyFor({ place, destination }: Choice) {
 }
 
 export default function Places() {
-  const { trip, items } = usePlan();
-  const { select, optimize, busy } = useTripStore();
+  const plan = usePlan();
+  const { trip, items } = plan;
+  const [review, setReview] = useState(false);
+  const { select, busy } = useTripStore();
   const [input, setInput] = useState('');
   const [destinationId, setCity] = useState<string>();
   const [filter, setFilter] = useState('');
   const [custom, setCustom] = useState(false);
   const city = trip.destinations.some((d) => d.id === destinationId) ? destinationId : undefined;
-  const query = useDebouncedValue(input.trim(), 330);
+  const link = /^https?:/i.test(input.trim());
+  const query = useDebouncedValue(link ? '' : input.trim().slice(0, 100), 330);
   const discovery = useDiscovery(
     trip.destinations,
     query,
     city,
-    filter === 'Food' ? 'meal' : filter === 'Nature' ? 'nature' : undefined
+    filter === 'Food' ? 'meal' : filter === 'Nature' ? 'nature' : undefined,
   );
   const { choices, states, refresh } = discovery;
   const selected = new Map<string, Choice>();
@@ -48,7 +52,7 @@ export default function Places() {
   const guides = trip.destinations
     .filter((d) => !city || d.id === city)
     .flatMap((destination) =>
-      localGuide(destination.name).map((place) => ({ place, destination }))
+      localGuide(destination.name).map((place) => ({ place, destination })),
     );
   const visible = new Map<string, Choice>();
   const names = new Set<string>();
@@ -56,10 +60,10 @@ export default function Places() {
   const otherCities =
     term.length >= 3
       ? matchCities(term).filter(
-          (candidate) => !trip.destinations.some((d) => d.name === candidate.name)
+          (candidate) => !trip.destinations.some((d) => d.name === candidate.name),
         )
       : [];
-  const waiting = query !== input.trim();
+  const waiting = !link && query !== input.trim().slice(0, 100);
   const live = waiting ? [] : choices;
   const matches = new Set(live.map(keyFor));
   // Keep the feature photos and planning notes for landmarks in the guide.
@@ -68,7 +72,7 @@ export default function Places() {
       (item) =>
         item.destination.id === guide.destination.id &&
         normalized(item.place.name) === normalized(guide.place.name) &&
-        haversineKm(item.place.location, guide.place.location) < 1
+        haversineKm(item.place.location, guide.place.location) < 1,
     );
     if (!match) return guide;
     return {
@@ -126,7 +130,7 @@ export default function Places() {
         (i) =>
           i.destinationId === destination.id &&
           i.place.source !== 'custom' &&
-          i.place.name.toLowerCase() === place.name.toLowerCase()
+          i.place.name.toLowerCase() === place.name.toLowerCase(),
       );
     const actual = saved ? { destination, place: saved.place } : choice;
     visible.set(keyFor(actual), actual);
@@ -137,10 +141,9 @@ export default function Places() {
   if (filter === 'Top Rated') results.sort((a, b) => (b.place.rating ?? 0) - (a.place.rating ?? 0));
   const osm = results.some(({ place }) => place.source === 'osm');
   const loading = waiting || states.includes('loading') || states.includes('refreshing');
-  const go = async () => {
+  const go = () => {
     Keyboard.dismiss();
-    if (await optimize(trip.id))
-      router.navigate({ pathname: '/trip/[id]/timeline', params: { id: trip.id } });
+    setReview(true);
   };
   return (
     <View style={ui.page}>
@@ -152,19 +155,30 @@ export default function Places() {
               (trip.destinations.length === 1 ? trip.destinations[0].name : 'your stops'))
           }
           value={input}
-          onChangeText={setInput}
+          maxLength={4096}
+          onChangeText={(value) => {
+            const pasted = /^https?:/i.test(value.trim());
+            setInput(pasted ? value : value.slice(0, 100));
+            if (pasted && value.length > 12) {
+              Keyboard.dismiss();
+              setCustom(true);
+            }
+          }}
         />
         <Tap
           accessibilityRole="button"
           onPress={() => {
-            const destination = trip.destinations.find((d) => d.id === city) ?? trip.destinations[0];
+            const destination =
+              trip.destinations.find((d) => d.id === city) ?? trip.destinations[0];
             router.push({
               pathname: '/(tabs)/explore',
               params: { section: 'live', city: destination?.name },
             });
           }}
         >
-          <Txt kind="labelMd" style={ui.accent}>Browse more places and photos online</Txt>
+          <Txt kind="labelMd" style={ui.accent}>
+            Browse more places and photos online
+          </Txt>
         </Tap>
         <ScrollView
           horizontal
@@ -224,6 +238,7 @@ export default function Places() {
                 </Txt>
               </Tap>
             </View>
+            <Txt kind="bodySm">You can also paste a full Google Maps pin link in search.</Txt>
             {filter !== 'Selected' && !!otherCities.length && (
               <View style={{ gap: 4 }}>
                 <Txt kind="labelMd">Looking beyond this trip?</Txt>
@@ -273,7 +288,14 @@ export default function Places() {
           <PlaceCard
             choice={item}
             added={selected.has(keyFor(item))}
-            toggle={() => void select(trip.id, item.destination.id, item.place)}
+            toggle={async () => {
+              if (
+                (await select(trip.id, item.destination.id, item.place)) &&
+                plan.summary &&
+                !selected.has(keyFor(item))
+              )
+                go();
+            }}
           />
         )}
       />
@@ -297,9 +319,19 @@ export default function Places() {
           </Tap>
         </View>
       )}
+      {review && (
+        <RouteReview
+          plan={plan}
+          close={() => setReview(false)}
+          applied={() =>
+            router.navigate({ pathname: '/trip/[id]/timeline', params: { id: trip.id } })
+          }
+        />
+      )}
       {custom && (
         <CustomPlace
           initial={input}
+          added={plan.summary ? go : undefined}
           city={city}
           close={() => {
             setCustom(false);

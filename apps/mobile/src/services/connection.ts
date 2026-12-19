@@ -39,6 +39,12 @@ export async function refreshConnection() {
   }
 }
 
+// Navigation should not block on connectivity or spend a request per tap.
+export function refreshIfStale() {
+  const { checkedAt } = useConnection.getState();
+  if (checkedAt === undefined || Date.now() - checkedAt >= 15000) void refreshConnection();
+}
+
 // Probe only the lightweight Worker endpoint, never spend place credits on a heartbeat.
 export function monitorConnection() {
   let timer: ReturnType<typeof setTimeout>;

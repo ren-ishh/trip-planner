@@ -1,5 +1,14 @@
-import { drive, minute, segmentsFor, type Kit } from '../services/journey';
-import { optimize, scheduleDay, haversineKm, ROAD_FACTOR } from '@trip/optimizer';
+import { timing, segmentsFor, type Kit } from '../services/journey';
+import {
+  optimize,
+  travelMinutes,
+  pathTravelMinutes,
+  earliestStart,
+  windowsForDay,
+  type ScheduleStep,
+  haversineKm,
+  ROAD_FACTOR,
+} from '@trip/optimizer';
 import { ItineraryItem, Place, OptimizeResult, type Trip, type LatLng } from '@trip/shared';
 import { addDays, dayCount, weekdayIndex } from '../utils/dateHelpers';
 
@@ -90,7 +99,7 @@ export function segments(trip: Trip) {
       first,
       1,
       Math.round(windows.dayStartMin + rank * slice),
-      Math.round(windows.dayStartMin + (rank + 1) * slice)
+      Math.round(windows.dayStartMin + (rank + 1) * slice),
     );
     return end > first + 1
       ? [shared, group(first + 1, end - first - 1, windows.dayStartMin, windows.dayEndMin)]
@@ -106,40 +115,121 @@ function availableSegments(plan: Plan) {
     const stop = route.find((s) => s.to.id === segment.destination.id)!;
     const leg = plan.kit?.legs[stop.id];
     const anchor = plan.kit?.stays[stop.to.id]?.location ?? segment.anchor;
-    if (!leg) return [{ ...segment, anchor }];
-    const depart = minute(leg.departure);
-    const arrival =
-      leg.mode === 'own_vehicle'
-        ? depart + drive(stop, leg).minutes
-        : leg.arrival
-          ? minute(leg.arrival) + (minute(leg.arrival) < depart ? 1440 : 0)
-          : depart;
-    const after = arrival - 1440 * (segment.offset - stop.day);
-    if (after <= segment.dayStartMin) return [{ ...segment, anchor }];
-    const first = Math.floor(after / 1440);
-    const start = Math.max(segment.dayStartMin, after % 1440);
+    const next = route[route.indexOf(stop) + 1];
+    const outbound = next && plan.kit?.legs[next.id];
+    const inbound = leg && timing(stop, leg);
+    const ready =
+      stop.day * 1440 + (inbound?.ready ?? (inbound ? inbound.leave + inbound.before : 0));
+    const leave = outbound ? next.day * 1440 + timing(next, outbound).leave : Infinity;
     const result: (typeof segment)[] = [];
-    if (first < segment.days && start < segment.dayEndMin) {
-      result.push({
-        ...segment,
-        anchor,
-        offset: segment.offset + first,
-        days: 1,
-        dayStartMin: start,
-        firstDayOfWeek: (segment.firstDayOfWeek + first) % 7,
-      });
+    for (let i = 0; i < segment.days; i++) {
+      const offset = segment.offset + i;
+      const dayStartMin = Math.max(segment.dayStartMin, ready - offset * 1440);
+      const dayEndMin = Math.min(segment.dayEndMin, leave - offset * 1440);
+      if (dayStartMin >= dayEndMin) continue;
+      const last = result.at(-1);
+      if (
+        last &&
+        last.offset + last.days === offset &&
+        last.dayStartMin === dayStartMin &&
+        last.dayEndMin === dayEndMin
+      )
+        last.days++;
+      else
+        result.push({
+          ...segment,
+          anchor,
+          offset,
+          days: 1,
+          dayStartMin,
+          dayEndMin,
+          firstDayOfWeek: (segment.firstDayOfWeek + i) % 7,
+        });
     }
-    const rest = first + 1;
-    if (rest < segment.days)
-      result.push({
-        ...segment,
-        anchor,
-        days: segment.days - rest,
-        offset: segment.offset + rest,
-        firstDayOfWeek: (segment.firstDayOfWeek + rest) % 7,
-      });
     return result;
   });
+}
+
+export class PlanningConflict extends Error {}
+
+type Window = ReturnType<typeof availableSegments>[number];
+
+// Both preview and timeline must use identical travel, opening and timed entry rules.
+// Keep fractional travel minutes so pinning the displayed visit never rounds it too early.
+function walk(plan: Plan, s: Window, day: number, order: Item[]) {
+  const weekday = (s.firstDayOfWeek + day - s.offset) % 7;
+  const steps: ScheduleStep[] = [];
+  let point = s.anchor;
+  let time = s.dayStartMin;
+  for (const { id, place } of order) {
+    const travelMin = travelMinutes(point, place.location, s.avgSpeedKmh);
+    const arrival = time + travelMin;
+    const pin = plan.kit?.pins?.[id];
+    const startMin = earliestStart(
+      windowsForDay(place.openingHours, weekday),
+      Math.max(arrival, pin?.start ?? 0),
+      place.durationMin,
+    );
+    if (startMin === null || (pin && startMin !== pin.start)) break;
+    const endMin = startMin + place.durationMin;
+    if (endMin > s.dayEndMin) break;
+    steps.push({ id, startMin, endMin, travelMin, waitMin: startMin - arrival });
+    point = place.location;
+    time = endMin;
+  }
+  return steps;
+}
+
+function routeDays(plan: Plan, segment: Window, candidates: Item[]) {
+  const pins = plan.kit?.pins ?? {};
+  const byId = new Map(candidates.map((item) => [item.id, item]));
+  const places = candidates.map((i) => ({ ...i.place, id: i.id }));
+  const result = OptimizeResult.parse(optimize({ ...segment, places }));
+  if (!candidates.some((i) => pins[i.id])) {
+    return result.days.map((d) => d.placeIds.map((id) => byId.get(id)!));
+  }
+  // Reserve timed entries first. Try the optimizer's preferred day, then retry
+  // displaced visits elsewhere. Never let a flexible visit displace a pin.
+  const days = result.days.map(({ dayIndex }) => {
+    const date = addDays(plan.trip.startDate, segment.offset + dayIndex);
+    const locked = candidates
+      .filter((i) => pins[i.id]?.date === date)
+      .sort((a, b) => pins[a.id].start - pins[b.id].start);
+    const steps = walk(plan, segment, segment.offset + dayIndex, locked);
+    const missed = locked[steps.length];
+    if (missed)
+      throw new PlanningConflict(
+        'Cannot fit ' +
+          missed.place.name +
+          ' on ' +
+          date +
+          '. Check travel and opening hours or unpin it first.',
+      );
+    return locked;
+  });
+  function insert(item: Item, index: number) {
+    const order = days[index];
+    let best: Item[] | undefined;
+    let cost = Infinity;
+    for (let i = 0; i <= order.length; i++) {
+      const next = [...order.slice(0, i), item, ...order.slice(i)];
+      const steps = walk(plan, segment, segment.offset + index, next);
+      if (steps.length !== next.length) continue;
+      const minutes = steps.reduce((sum, step) => sum + step.travelMin, 0);
+      if (minutes < cost) {
+        best = next;
+        cost = minutes;
+      }
+    }
+    if (best) days[index] = best;
+    return !!best;
+  }
+  const retry = [...result.unscheduled];
+  for (const { dayIndex, placeIds } of result.days) {
+    for (const id of placeIds) if (!pins[id] && !insert(byId.get(id)!, dayIndex)) retry.push(id);
+  }
+  for (const id of retry) if (!pins[id]) days.some((_, i) => insert(byId.get(id)!, i));
+  return days;
 }
 
 export function optimizePlan(plan: Plan): Plan {
@@ -149,21 +239,36 @@ export function optimizePlan(plan: Plan): Plan {
   let travel = 0;
   const positions = new Map<number, number>();
   for (const segment of availableSegments(plan)) {
-    const places = items
-      .filter((i) => i.destinationId === segment.destination.id && !scheduled.has(i.id))
-      .map((i) => ({ ...i.place, id: i.id }));
-    if (!places.length) continue;
-    const result = OptimizeResult.parse(optimize({ ...segment, places }));
-    baseline += result.unoptimizedTravelMin;
-    travel += result.optimizedTravelMin;
-    for (const day of result.days) {
-      const dayIndex = day.dayIndex + segment.offset;
-      for (const id of day.placeIds) {
+    const candidates = items.filter(
+      (i) => i.destinationId === segment.destination.id && !scheduled.has(i.id),
+    );
+    if (!candidates.length) continue;
+    const days = routeDays(plan, segment, candidates);
+    const minutes = (order: Item[]) =>
+      pathTravelMinutes(
+        segment.anchor,
+        order.map((i) => i.place.location),
+        segment.avgSpeedKmh,
+      );
+    for (const [index, order] of days.entries()) {
+      const dayIndex = index + segment.offset;
+      travel += minutes(order);
+      for (const { id } of order) {
         const position = positions.get(dayIndex) ?? 0;
         scheduled.set(id, { dayIndex, position });
         positions.set(dayIndex, position + 1);
       }
     }
+    // Compare the same visits in selection order, excluding unscheduled stops.
+    const matched = candidates.filter((i) => scheduled.has(i.id));
+    const size = Math.max(1, Math.ceil(matched.length / days.length));
+    for (let i = 0; i < matched.length; i += size) baseline += minutes(matched.slice(i, i + size));
+  }
+  for (const id of Object.keys(plan.kit?.pins ?? {})) {
+    if (!scheduled.has(id))
+      throw new PlanningConflict(
+        'This change removes a pinned visit or its day. Unpin it in Timeline first.',
+      );
   }
   const overflow = dayCount(trip.startDate, trip.endDate);
   return {
@@ -190,15 +295,7 @@ export function dayStops(plan: Plan, day: number) {
       const ordered = plan.items
         .filter((i) => i.dayIndex === day && i.destinationId === s.destination.id)
         .sort((a, b) => a.position - b.position);
-      const steps = scheduleDay(
-        ordered.map(({ id, place }) => ({
-          id,
-          location: place.location,
-          durationMin: place.durationMin,
-          hours: place.openingHours,
-        })),
-        { ...s, weekday: (s.firstDayOfWeek + day - s.offset) % 7, speedKmh: s.avgSpeedKmh }
-      );
+      const steps = walk(plan, s, day, ordered);
       return steps.map((step, index) => ({
         ...step,
         item: ordered[index],

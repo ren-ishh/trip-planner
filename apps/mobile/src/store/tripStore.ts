@@ -1,11 +1,11 @@
-import { emptyKit, kitSchema, segmentsFor, type Kit } from '../services/journey';
+import { preparation, emptyKit, kitSchema, segmentsFor, type Kit } from '../services/journey';
 import { Trip, OpeningPeriod, type Destination } from '@trip/shared';
 import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
 import { getCurrentUserId } from '../services/identity';
 import * as db from '../storage/sqlite';
-import { diffDays } from '../utils/dateHelpers';
-import { optimizePlan, parsePlace, type Plan, type Stop } from './plan';
+import { dayCount, diffDays } from '../utils/dateHelpers';
+import { PlanningConflict, optimizePlan, parsePlace, type Plan, type Stop } from './plan';
 
 type Progress = { id: string; done: boolean }[];
 type State = {
@@ -25,11 +25,15 @@ type State = {
     id: string,
     itemId: string,
     minutes: number,
-    hours?: Stop['openingHours']
+    hours?: Stop['openingHours'],
+    pin?: { date: string; start: number } | null,
+    note?: string,
   ) => Promise<boolean>;
   setStatus: (id: string, status: Trip['status']) => Promise<boolean>;
   toggle: (id: string, itemId: string) => Promise<boolean>;
-  optimize: (id: string) => Promise<boolean>;
+  optimize: (id: string, expected?: Plan) => Promise<boolean>;
+  previous?: { before: Plan; after: Plan };
+  undo: (id: string) => Promise<boolean>;
   restoreCopy: (source: Plan) => Promise<boolean>;
   clear: () => void;
 };
@@ -47,9 +51,14 @@ export const useTripStore = create<State>((set, get) => {
         () => true,
         (error: unknown) => {
           console.warn('Could not save trip', error);
-          set({ error: 'Changes could not be saved on this device. Please try again.' });
+          set({
+            error:
+              error instanceof PlanningConflict
+                ? error.message
+                : 'Changes could not be saved on this device. Please try again.',
+          });
           return false;
-        }
+        },
       )
       .finally(() => {
         pending--;
@@ -67,8 +76,18 @@ export const useTripStore = create<State>((set, get) => {
     });
   }
   async function persist(plan: Plan, previous?: Plan) {
+    if (plan.kit?.notes && previous && plan.items.length < previous.items.length) {
+      const kept = new Set(plan.items.map((i) => i.id));
+      const notes = Object.fromEntries(
+        Object.entries(plan.kit.notes).filter(([id]) => kept.has(id)),
+      );
+      plan = { ...plan, kit: { ...plan.kit, notes } };
+    }
     await db.writePlan(plan, previous);
-    set((state) => ({ plans: [plan, ...state.plans.filter((p) => p.trip.id !== plan.trip.id)] }));
+    set((state) => ({
+      previous: state.previous?.after === previous ? undefined : state.previous,
+      plans: [plan, ...state.plans.filter((p) => p.trip.id !== plan.trip.id)],
+    }));
   }
   return {
     plans: [],
@@ -102,7 +121,7 @@ export const useTripStore = create<State>((set, get) => {
         const items = plan.items.map((i) =>
           update(i.id, i.visited) === i.visited
             ? i
-            : { ...i, visited: !i.visited, updatedAt: plan.trip.updatedAt }
+            : { ...i, visited: !i.visited, updatedAt: plan.trip.updatedAt },
         );
         const kit = plan.kit && {
           ...plan.kit,
@@ -114,7 +133,10 @@ export const useTripStore = create<State>((set, get) => {
       change(id, (plan) => {
         const current = plan.kit ?? emptyKit();
         const update = edit(current);
-        const changed = update.legs !== current.legs || update.stays !== current.stays;
+        const changed =
+          update.pins !== current.pins ||
+          update.legs !== current.legs ||
+          update.stays !== current.stays;
         const next = { ...plan, kit: kitSchema.parse(update) };
         return plan.summary && changed ? optimizePlan(next) : next;
       }),
@@ -147,6 +169,8 @@ export const useTripStore = create<State>((set, get) => {
           });
         }
         const plan = { trip, items, summary: null, kit: old?.kit };
+        if (old?.items.some((i) => old.kit?.pins?.[i.id] && !items.includes(i)))
+          throw new PlanningConflict('Unpin visits in Timeline before removing their destination.');
         await persist(old?.summary && items.length ? optimizePlan(plan) : plan, old);
         if (seed && get().draft === seed) set({ draft: undefined });
       }),
@@ -195,8 +219,12 @@ export const useTripStore = create<State>((set, get) => {
         if (!plan.trip.destinations.some((d) => d.id === destinationId))
           throw new Error('Unknown stop');
         const existing = plan.items.find(
-          (i) => i.place.id === place.id && i.destinationId === destinationId
+          (i) => i.place.id === place.id && i.destinationId === destinationId,
         );
+        if (existing && plan.kit?.pins?.[existing.id])
+          throw new PlanningConflict(
+            'Unpin ' + existing.place.name + ' in Timeline before removing it.',
+          );
         const items = existing
           ? plan.items.filter((i) => i.id !== existing.id)
           : [
@@ -206,17 +234,30 @@ export const useTripStore = create<State>((set, get) => {
                 tripId: id,
                 destinationId,
                 place: parsePlace(place),
-                dayIndex: 0,
+                dayIndex: plan.summary ? dayCount(plan.trip.startDate, plan.trip.endDate) : 0,
                 position: plan.items.length,
                 visited: false,
                 updatedAt: plan.trip.updatedAt,
               },
             ];
+        // Keep an existing route intact until the proposed changes are accepted.
+        if (!existing && plan.summary) return { ...plan, items };
         const next = { ...plan, items, summary: null };
         return plan.summary && existing && items.length ? optimizePlan(next) : next;
       }),
-    setStatus: (id, status) => change(id, (plan) => ({ ...plan, trip: { ...plan.trip, status } })),
-    setVisitLength: (id, itemId, minutes, hours) =>
+    setStatus: (id, status) =>
+      change(id, (plan) => {
+        const trip = { ...plan.trip, status };
+        if (status !== 'confirmed' || plan.trip.status !== 'draft') return { ...plan, trip };
+        const kit = plan.kit ?? emptyKit();
+        const tasks = preparation(trip, kit).map((title) => ({
+          id: randomUUID(),
+          title,
+          done: false,
+        }));
+        return { ...plan, trip, kit: { ...kit, tasks: [...kit.tasks, ...tasks] } };
+      }),
+    setVisitLength: (id, itemId, minutes, hours, pin, note) =>
       change(id, (plan) => {
         if (!Number.isInteger(minutes) || minutes < 10 || minutes > 1440) throw Error();
         const items = plan.items.map((item) =>
@@ -226,23 +267,79 @@ export const useTripStore = create<State>((set, get) => {
                 place: {
                   ...item.place,
                   durationMin: minutes,
-                  openingHours: hours === undefined
-                    ? item.place.openingHours
-                    : OpeningPeriod.array().min(1).nullable().parse(hours),
+                  openingHours:
+                    hours === undefined
+                      ? item.place.openingHours
+                      : OpeningPeriod.array().min(1).nullable().parse(hours),
                 },
                 updatedAt: plan.trip.updatedAt,
               }
-            : item
+            : item,
         );
-        return optimizePlan({ ...plan, items });
+        const kit = plan.kit ?? emptyKit();
+        const notes = { ...kit.notes };
+        if (note !== undefined) {
+          if (note.trim()) notes[itemId] = note.trim();
+          else delete notes[itemId];
+        }
+        const pins = { ...kit.pins };
+        if (pin === null) delete pins[itemId];
+        else if (pin) pins[itemId] = pin;
+        const next = {
+          ...plan,
+          items,
+          kit:
+            pin === undefined && note === undefined
+              ? plan.kit
+              : kitSchema.parse({ ...kit, pins, notes }),
+        };
+        const current = plan.items.find((i) => i.id === itemId);
+        if (!current) throw new PlanningConflict('This visit has been removed.');
+        if (
+          note !== undefined &&
+          pin === undefined &&
+          hours === undefined &&
+          current.place.durationMin === minutes
+        )
+          return next;
+        return optimizePlan(next);
       }),
     toggle: (id, itemId) =>
       change(id, (plan) => ({
         ...plan,
         items: plan.items.map((i) =>
-          i.id === itemId ? { ...i, visited: !i.visited, updatedAt: plan.trip.updatedAt } : i
+          i.id === itemId ? { ...i, visited: !i.visited, updatedAt: plan.trip.updatedAt } : i,
         ),
       })),
-    optimize: (id) => change(id, optimizePlan),
+    optimize: (id, expected) =>
+      run(async () => {
+        const before = get().plans.find((p) => p.trip.id === id);
+        if (!before || (expected && before !== expected))
+          throw new PlanningConflict('Your trip changed. Preview the route again.');
+        const after = optimizePlan({
+          ...before,
+          trip: { ...before.trip, updatedAt: new Date().toISOString() },
+        });
+        await persist(after, before);
+        set({ previous: { before, after } });
+      }),
+    undo: (id) =>
+      run(async () => {
+        const snapshot = get().previous;
+        if (!snapshot || snapshot.after.trip.id !== id || !get().plans.includes(snapshot.after))
+          throw new PlanningConflict(
+            'The trip changed since optimization. Your current changes are safe.',
+          );
+        const { before, after } = snapshot;
+        const updatedAt = new Date().toISOString();
+        await persist(
+          {
+            ...before,
+            trip: { ...before.trip, updatedAt },
+            items: before.items.map((i) => ({ ...i, updatedAt })),
+          },
+          after,
+        );
+      }),
   };
 });

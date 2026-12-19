@@ -31,7 +31,7 @@ export function BackupSheet({ close }: { close: () => void }) {
       remove ? 'Delete cloud backup?' : auto ? 'Enable automatic backup?' : 'Back up all trips?',
       remove
         ? 'Trips on this phone will stay here.'
-        : 'Trips, places, bookings and checklists will replace your cloud copy. Tickets and group keys stay private on this device.' +
+        : 'Trips, places, journeys, stays and eligible tasks will replace your cloud copy. Pins, booking records, tickets, private notes, device-only tasks and group keys stay on this device.' +
             (auto ? ' Further edits and deletions will update that copy while signed in.' : ''),
       [
         { text: 'Cancel', style: 'cancel' },
@@ -123,8 +123,7 @@ export function BackupSheet({ close }: { close: () => void }) {
             <>
               <Txt kind="titleMd">Restore a copy</Txt>
               <Txt style={ui.muted}>
-                Restored trips are separate copies. Tickets and group access stay on the original
-                device.
+                Restored trips are separate copies. Pinned times, booking records, tickets, private notes, device-only tasks and group access stay on the original device.
               </Txt>
               {backup.plans.map((plan) => (
                 <ActionButton

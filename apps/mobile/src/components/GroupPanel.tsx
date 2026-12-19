@@ -47,7 +47,7 @@ export function GroupPanel() {
           </Txt>
         ) : (
           <View style={ui.between}>
-            <Txt style={ui.flex}>Include checklist ({kit?.tasks.length ?? 0})</Txt>
+            <Txt style={ui.flex}>Include checklist ({kit?.tasks.filter((t) => !t.deviceOnly).length ?? 0})</Txt>
             <Switch accessibilityLabel="Include checklist" value={tasks} onValueChange={setTasks} />
           </View>
         )}

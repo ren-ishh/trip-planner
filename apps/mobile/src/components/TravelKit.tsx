@@ -1,3 +1,5 @@
+import { BookingDetails, BookingTray, TravelTime } from './BookingDetails';
+import { Distance } from '@/components/Distance';
 import { useLocalSearchParams } from 'expo-router';
 import { cover } from './Photo';
 import { GroupPanel } from './GroupPanel';
@@ -6,7 +8,16 @@ import { useState } from 'react';
 import { Alert, Image, ScrollView, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useTripStore } from '@/store/tripStore';
-import { blankLeg, booking, drive, modes, segmentsFor, type Segment } from '@/services/journey';
+import {
+  beginBooking,
+  timing,
+  blankLeg,
+  booking,
+  drive,
+  modes,
+  segmentsFor,
+  type Segment,
+} from '@/services/journey';
 import { directionsLink } from '@/services/itinerary';
 import { colors } from '@/theme/tokens';
 import { formatDate, formatDuration, pluralize } from '@/utils/dateHelpers';
@@ -19,12 +30,15 @@ import { Chip, Field, Icon, IconButton, Tap, Txt, ui } from './Wayfinder';
 
 const card = [ui.card, { paddingHorizontal: 16, paddingTop: 14, gap: 8 }];
 type Editor = 'leg' | 'meal' | 'stay';
-function Journey({ s, show }: { s: Segment; show: (kind: Editor) => void }) {
+type Scope = 'transport' | 'stays';
+function Journey({ s, show, scope }: { scope?: Scope; s: Segment; show: (kind: Editor) => void }) {
   const { trip, kit } = usePlan();
   const edit = useTripStore((state) => state.editKit);
   const leg = kit?.legs[s.id];
   const stay = kit?.stays[s.to.id];
   const car = leg?.mode === 'own_vehicle' && drive(s, leg);
+  const info = leg && timing(s, leg);
+  const nights = info?.nights ?? s.to.nights;
   const title = s.from.name + ' → ' + s.to.name;
   function remove(kind: Editor) {
     Alert.alert('Remove this entry?', 'Attached files remain available in the private vault.', [
@@ -84,36 +98,42 @@ function Journey({ s, show }: { s: Segment; show: (kind: Editor) => void }) {
           <Txt kind="titleMd">{s.to.name}</Txt>
         </View>
       </View>
-      <View style={card}>
-        {entry('leg', title, !!leg)}
-        {leg ? (
-          <>
-            <Txt kind="labelLg">
-              {modes[leg.mode]} {leg.train ?? ''} · {leg.departure}
-              {leg.arrival && ' → ' + leg.arrival}
-            </Txt>
-            {car && (
-              <Txt kind="bodySm">
-                {car.km} km · {formatDuration(car.minutes)} · ₹{car.cost.toLocaleString('en-IN')}{' '}
-                {leg.toll == null ? 'before tolls' : 'incl. tolls'}
+      {scope !== 'stays' && (
+        <View style={card}>
+          {entry('leg', title, !!leg)}
+          {leg ? (
+            <>
+              <Txt kind="labelLg">
+                {modes[leg.mode]} {leg.train ?? ''} · {leg.departure}
+                {leg.arrival && ' → ' + leg.arrival}
               </Txt>
-            )}
-            {car && leg.road && <MapCredits />}
-            <ActionButton
-              secondary
-              label={car ? 'Open driving directions' : 'Check booking options'}
-              end="arrow_forward"
-              onPress={() =>
-                openLink(booking(leg.mode === 'own_vehicle' ? 'road' : leg.mode, s, leg))
-              }
-            />
-          </>
-        ) : (
-          <Txt kind="bodySm">Choose drive, train, flight or bus.</Txt>
-        )}
-        <Tickets parent={'leg/' + s.id} label={title} />
-      </View>
-      {car && (
+              {car && (
+                <Txt kind="bodySm">
+                  <Distance km={car.km} /> · {formatDuration(car.minutes)} · ₹
+                  {car.cost.toLocaleString('en-IN')}{' '}
+                  {leg.toll == null ? 'before tolls' : 'incl. tolls'}
+                </Txt>
+              )}
+              {!car && <TravelTime s={s} leg={leg} />}
+              {car && leg.road && <MapCredits />}
+              <ActionButton
+                secondary
+                label={car ? 'Open driving directions' : 'Check booking options'}
+                end="arrow_forward"
+                onPress={async () => {
+                  if (leg.mode === 'own_vehicle') openLink(booking('road', s, leg));
+                  else if (await edit(trip.id, (k) => beginBooking(k, s, 'leg', leg)))
+                    openLink(booking(leg.mode, s, leg));
+                }}
+              />
+            </>
+          ) : (
+            <Txt kind="bodySm">Choose drive, train, flight or bus.</Txt>
+          )}
+          <Tickets parent={'leg/' + s.id} label={title} />
+        </View>
+      )}
+      {scope !== 'stays' && car && (
         <View style={card}>
           {entry('meal', leg.meal?.name ?? 'Add a meal stop', !!leg.meal)}
           {leg.meal && (
@@ -131,7 +151,7 @@ function Journey({ s, show }: { s: Segment; show: (kind: Editor) => void }) {
                   openLink(
                     meal.location
                       ? directionsLink(meal.location)
-                      : booking('food', s, leg, meal.name)
+                      : booking('food', s, leg, meal.name),
                   );
                 }}
               />
@@ -140,11 +160,19 @@ function Journey({ s, show }: { s: Segment; show: (kind: Editor) => void }) {
           <Tickets parent={'meal/' + s.id} label={'Meal · ' + title} />
         </View>
       )}
-      {!!s.to.nights && (
+      {scope !== 'transport' && !nights && (
+        <Txt kind="bodySm">
+          {info?.nightsInTransit
+            ? 'Overnight transit · no hotel night needed.'
+            : 'Day visit · no hotel night planned.'}
+        </Txt>
+      )}
+      {scope !== 'transport' && !!nights && (
         <View style={card}>
           {entry('stay', stay?.name ?? 'Stay in ' + s.to.name, !!stay)}
           <Txt kind="bodySm">
-            {pluralize(s.to.nights, 'night')} · {formatDate(s.date)} – {formatDate(s.end)}
+            {pluralize(nights, 'night')} · {formatDate(info?.checkIn ?? s.date)} –{' '}
+            {formatDate(s.end)}
           </Txt>
           {stay?.osm && <MapCredits />}
           {stay?.location && (
@@ -157,7 +185,11 @@ function Journey({ s, show }: { s: Segment; show: (kind: Editor) => void }) {
             secondary
             label={stay ? 'Check availability' : 'Search Booking.com'}
             end="arrow_forward"
-            onPress={() => openLink(booking('stay', s, leg ?? blankLeg(), stay?.name))}
+            onPress={async () => {
+              const value = leg ?? blankLeg();
+              if (await edit(trip.id, (k) => beginBooking(k, s, 'stay', value)))
+                openLink(booking('stay', s, value, stay?.name));
+            }}
           />
           <Tickets parent={'stay/' + s.to.id} label={'Stay · ' + s.to.name} />
         </View>
@@ -166,7 +198,7 @@ function Journey({ s, show }: { s: Segment; show: (kind: Editor) => void }) {
   );
 }
 
-function Checklist() {
+export function Checklist() {
   const { trip, kit, items } = usePlan();
   const { editKit, setStatus } = useTripStore();
   const [text, setText] = useState('');
@@ -261,6 +293,7 @@ function Checklist() {
                   ]}
                 >
                   {t.title}
+                  {t.deviceOnly ? ' · On device' : ''}
                 </Txt>
               </Tap>
               <IconButton
@@ -278,6 +311,12 @@ function Checklist() {
       <Txt kind="bodySm">
         {items.filter((i) => i.visited).length} of {items.length} places visited · {trip.status}
       </Txt>
+      {trip.status === 'draft' && (
+        <Txt kind="bodySm">
+          Confirm to add preparation tasks based on your travelers, transport and stays. Your
+          current tasks will stay here.
+        </Txt>
+      )}
       {trip.status !== 'completed' && (
         <ActionButton
           icon="check"
@@ -295,7 +334,7 @@ function Checklist() {
                 ? 'confirmed'
                 : trip.status === 'confirmed'
                   ? 'active'
-                  : 'completed'
+                  : 'completed',
             )
           }
         />
@@ -304,27 +343,30 @@ function Checklist() {
   );
 }
 
-export function TravelKit() {
+export function TravelKit({ scope }: { scope?: Scope } = {}) {
   const { trip } = usePlan();
   const { section } = useLocalSearchParams<{ section?: string }>();
   const [active, setActive] = useState(
-    section && ['Checklist', 'Vault', 'Group'].includes(section) ? section : 'Bookings'
+    !scope && section && ['Checklist', 'Vault', 'Group'].includes(section) ? section : 'Bookings',
   );
   const [editor, setEditor] = useState<{ s: Segment; kind: Editor }>();
+  const [parent, details] = useState<string>();
   const close = () => setEditor(undefined);
   return (
     <View style={ui.flex}>
-      <View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20, gap: 6 }}
-        >
-          {['Bookings', 'Checklist', 'Vault', 'Group'].map((t) => (
-            <Chip key={t} active={active === t} label={t} onPress={() => setActive(t)} />
-          ))}
-        </ScrollView>
-      </View>
+      {!scope && (
+        <View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 6 }}
+          >
+            {['Bookings', 'Checklist', 'Vault', 'Group'].map((t) => (
+              <Chip key={t} active={active === t} label={t} onPress={() => setActive(t)} />
+            ))}
+          </ScrollView>
+        </View>
+      )}
       <ScrollView
         key={active}
         keyboardShouldPersistTaps="handled"
@@ -332,9 +374,16 @@ export function TravelKit() {
       >
         {active === 'Bookings' && (
           <>
-            <Txt kind="headlineMd">Journeys & stays</Txt>
+            <Txt kind="headlineMd">
+              {scope === 'transport'
+                ? 'Transport'
+                : scope === 'stays'
+                  ? 'Stays'
+                  : 'Journeys & stays'}
+            </Txt>
+            <BookingTray scope={scope} show={details} />
             {segmentsFor(trip).map((s) => (
-              <Journey key={s.id} s={s} show={(kind) => setEditor({ s, kind })} />
+              <Journey scope={scope} key={s.id} s={s} show={(kind) => setEditor({ s, kind })} />
             ))}
             <Txt kind="bodySm">
               Booking sites open separately. Confirmations and payments happen there.
@@ -357,6 +406,7 @@ export function TravelKit() {
           </>
         )}
       </ScrollView>
+      {parent && <BookingDetails parent={parent} close={() => details(undefined)} />}
       {editor &&
         (editor.kind === 'leg' ? (
           <TransportEditor s={editor.s} close={close} />
