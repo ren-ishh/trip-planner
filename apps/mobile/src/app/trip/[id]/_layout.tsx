@@ -1,6 +1,6 @@
 import { syncGroup } from '@/services/group';
 import { useEffect } from 'react';
-import { useConnection } from '@/services/connection';
+import { refreshConnection, refreshIfStale, useConnection } from '@/services/connection';
 import { Tabs, router, useLocalSearchParams } from 'expo-router';
 import { AppState, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -65,7 +65,7 @@ function ScrollableSegmentedTabs({
 
 export default function TripLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const status = useConnection((s) => s.status);
+  const { status, checking } = useConnection();
   const plan = useTripStore((s) => s.plans.find((p) => p.trip.id === id));
   const { error, clear } = useTripStore();
   useEffect(() => {
@@ -109,17 +109,28 @@ export default function TripLayout() {
           style={[ui.row, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16, gap: 12 }]}
         >
           <IconButton name="arrow_back" label="My Trips" onPress={home} />
-          <View style={[ui.flex, { gap: 3 }]}>
+          <Tap
+            style={[ui.flex, { gap: 3, alignItems: 'flex-start' }]}
+            accessibilityLabel={
+              trip.title +
+              ', ' +
+              shortRange(trip.startDate, trip.endDate) +
+              ', last check ' +
+              status
+            }
+            accessibilityHint="Check the connection again"
+            onPress={() => void refreshConnection()}
+          >
             <Txt kind="headlineMd" numberOfLines={1}>
               {trip.title}
             </Txt>
             <Txt kind="labelSm">
               {shortRange(trip.startDate, trip.endDate)} ·{' '}
-              <Txt kind="labelSm" style={status === 'Online' ? ui.sage : ui.muted}>
-                {status}
+              <Txt kind="labelSm" style={status === 'Online' && !checking ? ui.sage : ui.muted}>
+                {checking ? 'Checking…' : status === 'Online' ? 'Last check online' : status}
               </Txt>
             </Txt>
-          </View>
+          </Tap>
           <IconButton
             plain
             name="edit"
@@ -138,7 +149,10 @@ export default function TripLayout() {
           tabBar={({ state, navigateToTab }) => (
             <ScrollableSegmentedTabs
               active={state.index}
-              select={(i) => navigateToTab(state.routes[i].key)}
+              select={(i) => {
+                navigateToTab(state.routes[i].key);
+                refreshIfStale();
+              }}
             />
           )}
         >

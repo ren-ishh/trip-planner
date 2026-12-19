@@ -1,6 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { getApiBaseUrl } from '../src/services/api';
-import { refreshConnection, useConnection, monitorConnection } from '../src/services/connection';
+import {
+  refreshConnection,
+  refreshIfStale,
+  useConnection,
+  monitorConnection,
+} from '../src/services/connection';
 
 const listeners = vi.hoisted(() => new Set());
 vi.mock('react-native', () => ({
@@ -62,4 +67,25 @@ test('disconnected devices retry health automatically and stop when unmounted', 
   await vi.advanceTimersByTimeAsync(120000);
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(listeners.size).toBe(0);
+});
+
+test('tab changes recheck a stale connection once and recover after airplane mode', async () => {
+  vi.useFakeTimers();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ok: true }))
+    .mockRejectedValueOnce(new TypeError('Network request failed'))
+    .mockResolvedValueOnce(Response.json({ ok: true }));
+  vi.stubGlobal('fetch', fetch);
+  await refreshConnection();
+  refreshIfStale();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(15000);
+  refreshIfStale();
+  refreshIfStale();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(useConnection.getState().status).toBe('API unavailable');
+  await refreshConnection();
+  expect(useConnection.getState()).toMatchObject({ status: 'Online', recovery: 1 });
 });
