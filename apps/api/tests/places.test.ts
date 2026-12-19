@@ -30,3 +30,28 @@ test('failed providers never silently fall back to fixtures', async () => {
   vi.stubGlobal('fetch', async () => new Response('', { status: 429 }))
   expect((await app.request(path, {}, env)).status).toBe(503)
 })
+
+test('nearby categories are fixed server-side and isolated from attraction searches', async () => {
+  const mock = vi.fn(async () => Response.json({ features: [] }))
+  vi.stubGlobal('fetch', mock)
+  for (const kind of ['meal','stay']) {
+    const r = await app.request(path + '&kind=' + kind,{},env)
+    expect(r.status).toBe(200)
+    expect(String(mock.mock.calls.at(-1))).toContain(kind === 'meal' ? 'catering.restaurant' : 'accommodation.hotel')
+  }
+  expect((await app.request(path + '&kind=arbitrary',{},env)).status).toBe(400)
+})
+
+test('road geometry is bounded, ordered and never includes a key or a made-up toll', async () => {
+  const url = '/roads?lat=26&lng=75&toLat=27&toLng=76'
+  const coordinates = Array.from({length:301},(_,i)=>[75+i/300,26+i/300])
+  vi.stubGlobal('fetch',async () => Response.json({features:[{
+    properties:{distance:155230,time:7201},geometry:{type:'MultiLineString',coordinates:[coordinates]},
+  }]}))
+  expect((await app.request(url.replace('lat=26','lat=95'),{},env)).status).toBe(400)
+  const body = await (await app.request(url,{},env)).json()
+  expect(body).toMatchObject({km:155.2,minutes:121,tolls:null})
+  expect(body.points).toHaveLength(150)
+  expect(body.points.at(-1)).toEqual({lat:27,lng:76})
+  expect(JSON.stringify(body)).not.toContain('test')
+})

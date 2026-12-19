@@ -1,3 +1,4 @@
+import { roads } from './roads'
 import { cloud } from './backups'
 import { ApiError, Place, PlacesResponse } from '@trip/shared'
 import { OsmProvider } from './osm'
@@ -63,6 +64,7 @@ export const PlaceSearchQuery = z.object({
 })
 
 export const PlaceTopQuery = z.object({
+  kind: z.enum(['stay','meal']).optional(),
   city: z.string().trim().min(1).max(100),
   lat: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-90).max(90)),
   lng: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-180).max(180)),
@@ -111,6 +113,8 @@ for (const path of ['/places/search', '/places/top']) {
     const query = (path.endsWith('search') ? PlaceSearchQuery : PlaceTopQuery).safeParse(c.req.query())
     if (!query.success) return c.json(errorBody('INVALID_QUERY', 'Invalid place query'), 400)
     const { PLACES_PROVIDER, GEOAPIFY_KEY }: { PLACES_PROVIDER: string; GEOAPIFY_KEY?: string } = c.env
+    if ('kind' in query.data && query.data.kind && PLACES_PROVIDER !== 'osm')
+      return c.json(errorBody('PLACES_UNAVAILABLE', 'Nearby search unavailable'), 503)
     const provider: PlacesProvider | null = PLACES_PROVIDER === 'fixture' ? new FixtureProvider()
       : PLACES_PROVIDER === 'osm' && GEOAPIFY_KEY ? new OsmProvider(GEOAPIFY_KEY, c.req.url) : null
     if (!provider) return c.json(errorBody('PLACES_UNAVAILABLE', 'Places provider is not configured'), 503)
@@ -126,6 +130,7 @@ for (const path of ['/places/search', '/places/top']) {
   })
 }
 
+app.route('/roads', roads)
 app.route('/cloud', cloud)
 app.route('/', placesApp)
 
