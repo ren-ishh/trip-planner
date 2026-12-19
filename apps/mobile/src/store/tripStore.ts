@@ -7,7 +7,9 @@ import * as db from '../storage/sqlite';
 import { diffDays } from '../utils/dateHelpers';
 import { optimizePlan, parsePlace, type Plan, type Stop } from './plan';
 
+type Progress = {id:string;done:boolean}[];
 type State = {
+  applyProgress: (id:string,before:Progress,after:Progress) => Promise<boolean>;
   status: 'idle' | 'loading' | 'ready' | 'error';
   plans: Plan[];
   busy: boolean;
@@ -86,6 +88,15 @@ export const useTripStore = create<State>((set, get) => {
         set({ status: 'error' });
       }
     },
+    applyProgress: (id,before,after) => change(id, plan => {
+      const old = new Map(before.map(c=>[c.id,c.done]));
+      const next = new Map(after.map(c=>[c.id,c.done]));
+      const update = (key:string,done:boolean) => old.get(key)===done ? next.get(key) ?? done : done;
+      const items = plan.items.map(i => update(i.id,i.visited)===i.visited ? i :
+        {...i,visited:!i.visited,updatedAt:plan.trip.updatedAt});
+      const kit = plan.kit && {...plan.kit,tasks:plan.kit.tasks.map(t=>({...t,done:update(t.id,t.done)}))};
+      return {...plan,items,kit};
+    }),
     editKit: (id, edit) => change(id, (plan) => {
       const current = plan.kit ?? emptyKit();
       const update = edit(current);

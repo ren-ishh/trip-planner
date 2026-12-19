@@ -194,3 +194,27 @@ test('late train arrival moves sightseeing and the shared itinerary never reveal
   expect(itineraryText(latest())).toContain('12015');
   expect(itineraryText(latest())).not.toContain('Private');
 });
+
+test('group projection defaults to private tasks and merges offline toggles without sharing files',async()=>{
+  const { project, mergeProgress } = await import('../src/services/progress');
+  const { trip } = latest();
+  const city = trip.destinations[0];
+  const task = { id: randomUUID(), title:'Medicine', done:false };
+  await state().select(trip.id,city.id,localGuide(city.name)[0]);
+  await state().editKit(trip.id,k=>({...k,tasks:[task],tickets:[{
+    id:randomUUID(),name:'private-ticket.pdf',parent:'trip',label:'Booking',is_private:true,ext:'pdf',
+  }]}));
+  const doc = project(latest(),false);
+  expect(JSON.stringify(doc)).not.toMatch(/Medicine|private-ticket|ownerId|storage_path/);
+  const local = project(latest(),true);
+  const remote = structuredClone(local);
+  const baseline = Object.fromEntries(local.checks.map(c=>[c.id,c.done]));
+  local.checks[0].done=true;
+  remote.checks[1].done=true;
+  const merged = mergeProgress(local,remote,baseline);
+  expect(merged.checks.map(c=>c.done)).toEqual([true,true]);
+  await state().toggle(trip.id,latest().items[0].id);
+  await state().applyProgress(trip.id,local.checks,merged.checks);
+  expect(latest().kit.tasks[0].done).toBe(true);
+  expect(latest().items[0].visited).toBe(true);
+});

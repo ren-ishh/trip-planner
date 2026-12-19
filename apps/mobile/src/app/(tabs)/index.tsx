@@ -1,3 +1,4 @@
+import { hasGroup } from '@/services/group';
 import { discardTickets } from '@/services/vault';
 import { ConnectionButton } from '@/components/ConnectionButton';
 import { useCloud } from '@/services/cloud';
@@ -185,6 +186,10 @@ export default function Trips() {
             Alert.alert('Delete this trip?', 'This removes tickets, checklists, the itinerary and saved places for “' + trip.title + '”.', [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Delete', style: 'destructive', onPress: async () => {
+                if (await hasGroup(trip.id).catch(() => true)) {
+                  Alert.alert('Revoke the group links first', 'Open Travel → Group to stop sharing before deleting this trip.');
+                  return;
+                }
                 const tickets = plans.find(p => p.trip.id === trip.id)?.kit?.tickets ?? [];
                 close();
                 if (await remove(trip.id)) {

@@ -1,3 +1,4 @@
+import { GroupPanel } from './GroupPanel';
 import { OfflinePack } from './OfflinePack';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
@@ -137,7 +138,7 @@ export function TravelKit() {
   return <View style={ui.flex}>
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:20,gap:6}}>
-        {['Bookings','Checklist','Vault'].map(t=><Chip key={t} active={active===t} label={t} onPress={() => setActive(t)} />)}
+        {['Bookings','Checklist','Vault','Group'].map(t=><Chip key={t} active={active===t} label={t} onPress={() => setActive(t)} />)}
       </ScrollView>
     </View>
     <ScrollView key={active} keyboardShouldPersistTaps="handled" contentContainerStyle={[ui.content,{paddingTop:10}]}>
@@ -147,6 +148,7 @@ export function TravelKit() {
         <Txt kind="bodySm">Booking sites open separately. Confirmations and payments happen there.</Txt>
       </>}
       {active==='Checklist' && <Checklist />}
+      {active==='Group' && <GroupPanel />}
       {active==='Vault' && <>
         <Txt kind="headlineMd">Private ticket vault</Txt>
         <Txt kind="bodySm">PDF, JPG or PNG · Up to 15 MB each. Copies stay on this device and never appear in shared links or trip backups.</Txt>
