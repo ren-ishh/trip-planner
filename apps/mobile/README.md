@@ -45,14 +45,10 @@ This runs the test suite, mobile lint and type checks, the Cloudflare Worker bui
 and standalone JavaScript bundle exports for Android and iOS in
 `apps/mobile/dist/build-check`. It neither publishes updates nor generates a signed APK/IPA.
 
-To create an installable preview APK with the existing signing key, sign in to the
-Wayfinder EAS project, then run from `apps/mobile`:
+For everyday development, follow the [local emulator workflow](../../docs/LOCAL_DEVELOPMENT.md).
+Cloud builds and OTA publishing require an explicit release request. Batch tested changes into a single signed preview when ready.
 
-```sh
-npx eas-cli build --platform android --profile preview
-```
-
-Do not replace the existing signing key for an upgrade. For Google Maps live
+For Google Maps live
 search, configure and deploy the Worker as described in [Google Places setup](../../docs/GOOGLE_PLACES.md)
 before distributing the preview.
 
