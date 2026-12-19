@@ -331,6 +331,7 @@ export default function Places() {
       {custom && (
         <CustomPlace
           initial={input}
+          added={plan.summary ? go : undefined}
           city={city}
           close={() => {
             setCustom(false);

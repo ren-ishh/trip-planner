@@ -124,6 +124,11 @@ export function TimelineDaySection({
                         ? ' · Sample data'
                         : ''}
                   </Txt>
+                  {!!kit?.notes?.[item.id] && (
+                    <Txt kind="bodySm" style={{ marginTop: 8 }}>
+                      {kit.notes[item.id]}
+                    </Txt>
+                  )}
                   <Tap
                     onPress={() => void togglePin()}
                     accessibilityLabel={

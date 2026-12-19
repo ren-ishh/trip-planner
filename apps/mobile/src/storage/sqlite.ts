@@ -1,4 +1,6 @@
-import { kitSchema } from '../services/journey';
+import { randomUUID } from 'expo-crypto';
+import { z } from 'zod';
+import { emptyKit, kitSchema, type Kit } from '../services/journey';
 import * as Shared from '@trip/shared';
 import { parsePlace, summarySchema, type Plan, type Item } from '../store/plan';
 import * as SQLite from 'expo-sqlite';
@@ -103,7 +105,9 @@ export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
     const now = new Date().toISOString();
     for (const table of ['trips', 'destinations', 'itinerary_items', 'place_cache', 'app_meta']) {
       const columns = new Set(
-        (await txn.getAllAsync<{ name: string }>(`PRAGMA table_info(${table});`)).map(({ name }) => name)
+        (await txn.getAllAsync<{ name: string }>(`PRAGMA table_info(${table});`)).map(
+          ({ name }) => name,
+        ),
       );
       const additions: [string, string][] = [
         ['updated_at', "TEXT NOT NULL DEFAULT ''"],
@@ -208,23 +212,60 @@ function mapTrip(row: TripRow, destinations: Shared.Destination[]): Shared.Trip 
   };
 }
 
+// The former Checklist tab kept an independent list. Move it once, in one
+// transaction, and keep previously device-only tasks out of backup and group sync.
+const legacyList = z.array(z.object({ text: z.string(), done: z.boolean() }));
+async function mergeChecklist(db: SQLite.SQLiteDatabase, id: string, kit?: Kit) {
+  const key = 'checklist/' + id;
+  if ((await getMeta(key)) === null) return kit;
+  let result = kit;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const old = await tx.getFirstAsync<{ value: string }>(
+      'SELECT value FROM app_meta WHERE key=?',
+      key,
+    );
+    const saved = await tx.getFirstAsync<{ value: string }>(
+      'SELECT value FROM app_meta WHERE key=?',
+      'kit/' + id,
+    );
+    const current = saved ? kitSchema.parse(JSON.parse(saved.value)) : emptyKit();
+    result = current;
+    if (!old) return;
+    const tasks = legacyList
+      .parse(JSON.parse(old.value))
+      .map((t) => ({ id: randomUUID(), title: t.text, done: t.done, deviceOnly: true as const }));
+    result = { ...current, tasks: [...current.tasks, ...tasks] };
+    const now = new Date().toISOString();
+    await tx.runAsync(
+      `INSERT INTO app_meta (key,value,created_at,updated_at,dirty) VALUES (?,?,?,?,1)
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at,dirty=1`,
+      'kit/' + id,
+      JSON.stringify(result),
+      now,
+      now,
+    );
+    await tx.runAsync('DELETE FROM app_meta WHERE key=?', key);
+  });
+  return result;
+}
+
 export async function readPlans(ownerId: string) {
   const db = await getDb();
   const trips = await db.getAllAsync<TripRow>(
     'SELECT * FROM trips WHERE owner_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC',
-    ownerId
+    ownerId,
   );
   const plans: Plan[] = [];
   let unreadable = false;
   for (const row of trips) {
     const destinations = await db.getAllAsync<DestinationRow>(
       'SELECT * FROM destinations WHERE trip_id = ? AND deleted_at IS NULL ORDER BY sort_order',
-      row.id
+      row.id,
     );
     // Selection order is the stable pre-optimization baseline, independent of day ordering.
     const rows = await db.getAllAsync<ItineraryRow>(
       'SELECT * FROM itinerary_items WHERE trip_id = ? AND deleted_at IS NULL ORDER BY rowid',
-      row.id
+      row.id,
     );
     const parsed = Shared.Trip.safeParse(mapTrip(row, destinations.map(mapDestination)));
     if (!parsed.success) {
@@ -260,7 +301,12 @@ export async function readPlans(ownerId: string) {
     }
     const raw = await getMeta('kit/' + row.id);
     try {
-      const kit = raw ? kitSchema.parse(JSON.parse(raw)) : undefined;
+      let kit = raw ? kitSchema.parse(JSON.parse(raw)) : undefined;
+      try {
+        kit = await mergeChecklist(db, row.id, kit);
+      } catch {
+        unreadable = true;
+      }
       plans.push({ trip: parsed.data, items, summary, kit });
     } catch {
       unreadable = true;
@@ -301,7 +347,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
       t.status,
       summary ? JSON.stringify(summary) : null,
       now,
-      now
+      now,
     );
 
     if (plan.kit && plan.kit !== previous?.kit) {
@@ -311,7 +357,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
         'kit/' + t.id,
         JSON.stringify(plan.kit),
         now,
-        now
+        now,
       );
     }
     for (const dest of previous?.trip.destinations ?? []) {
@@ -320,7 +366,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
           'UPDATE destinations SET deleted_at=?, updated_at=?, dirty=1 WHERE id=?',
           now,
           now,
-          dest.id
+          dest.id,
         );
       }
     }
@@ -340,7 +386,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
           d.order,
           d.nights,
           now,
-          now
+          now,
         );
       }
     }
@@ -364,7 +410,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
         JSON.stringify(i.place),
         Number(i.visited),
         now,
-        now
+        now,
       );
     }
     for (const id of old.keys()) {
@@ -372,7 +418,7 @@ export async function writePlan(plan: Plan, previous?: Plan) {
         'UPDATE itinerary_items SET deleted_at=?, updated_at=?, dirty=1 WHERE id=?',
         now,
         now,
-        id
+        id,
       );
     }
   });
@@ -382,7 +428,11 @@ export async function deleteTrip(tripId: string) {
   const db = await getDb();
   const now = new Date().toISOString();
   await db.withExclusiveTransactionAsync(async (tx) => {
-    await tx.runAsync('DELETE FROM app_meta WHERE key=?', 'kit/' + tripId);
+    await tx.runAsync(
+      'DELETE FROM app_meta WHERE key IN (?,?)',
+      'kit/' + tripId,
+      'checklist/' + tripId,
+    );
     for (const table of ['itinerary_items', 'destinations', 'trips']) {
       const key = table === 'trips' ? 'id' : 'trip_id';
       await tx.runAsync(
@@ -390,7 +440,7 @@ export async function deleteTrip(tripId: string) {
         WHERE ${key}=? AND deleted_at IS NULL`,
         now,
         now,
-        tripId
+        tripId,
       );
     }
   });
@@ -400,7 +450,7 @@ export async function getMeta(key: string): Promise<string | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ value: string }>(
     'SELECT value FROM app_meta WHERE key = ?;',
-    key
+    key,
   );
   return row?.value ?? null;
 }
@@ -413,7 +463,7 @@ export async function setMeta(key: string, value: string): Promise<void> {
     key,
     value,
     new Date().toISOString(),
-    new Date().toISOString()
+    new Date().toISOString(),
   );
 }
 
@@ -430,7 +480,7 @@ export async function cachePlaces(queryKey: string, places: Shared.Place[]): Pro
     JSON.stringify(places),
     new Date().toISOString(),
     new Date().toISOString(),
-    new Date().toISOString()
+    new Date().toISOString(),
   );
 
   // Bound storage even for fast, high-volume searches.
@@ -438,18 +488,18 @@ export async function cachePlaces(queryKey: string, places: Shared.Place[]): Pro
   await db.runAsync(
     `DELETE FROM place_cache WHERE cached_at < ? OR query_key IN
       (SELECT query_key FROM place_cache ORDER BY cached_at DESC LIMIT -1 OFFSET 250)`,
-    cutoff
+    cutoff,
   );
 }
 
 export async function getCachedPlaces(
   queryKey: string,
-  maxAgeMs: number
+  maxAgeMs: number,
 ): Promise<Shared.Place[] | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ places_json: string; cached_at: string }>(
     'SELECT places_json, cached_at FROM place_cache WHERE query_key = ?;',
-    queryKey
+    queryKey,
   );
   if (!row) return null;
 
@@ -468,7 +518,7 @@ export async function enqueueSync(
   tableName: string,
   recordId: string,
   op: 'insert' | 'update' | 'delete',
-  payload: unknown
+  payload: unknown,
 ): Promise<void> {
   const db = await getDb();
   const now = new Date().toISOString();
@@ -483,30 +533,30 @@ export async function enqueueSync(
     op,
     JSON.stringify(payload),
     now,
-    now
+    now,
   );
 }
 
-export async function getPendingSync(): Promise<{
-  id: string;
-  table_name: string;
-  record_id: string;
-  op: string;
-  payload_json: string;
-  attempts: number;
-  last_error: string | null;
-}[]> {
+export async function getPendingSync(): Promise<
+  {
+    id: string;
+    table_name: string;
+    record_id: string;
+    op: string;
+    payload_json: string;
+    attempts: number;
+    last_error: string | null;
+  }[]
+> {
   const db = await getDb();
-  return db.getAllAsync(
-    'SELECT * FROM sync_outbox ORDER BY created_at ASC'
-  );
+  return db.getAllAsync('SELECT * FROM sync_outbox ORDER BY created_at ASC');
 }
 
 export async function markSyncAttempt(
   id: string,
   attempts: number,
   lastError: string | null,
-  success: boolean
+  success: boolean,
 ): Promise<void> {
   const db = await getDb();
   const now = new Date().toISOString();
@@ -518,7 +568,7 @@ export async function markSyncAttempt(
       attempts,
       lastError ?? null,
       now,
-      id
+      id,
     );
   }
 }

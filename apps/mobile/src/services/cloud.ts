@@ -14,12 +14,17 @@ function snapshot({ trip, items, summary, kit }: Plan) {
   if (!kit) return { trip, items, summary };
   const segments = segmentsFor(trip);
   const legs = Object.fromEntries(
-    segments.filter((s) => kit.legs[s.id]).map((s) => [s.id, kit.legs[s.id]])
+    segments.filter((s) => kit.legs[s.id]).map((s) => [s.id, kit.legs[s.id]]),
   );
   const stays = Object.fromEntries(
-    segments.filter((s) => kit.stays[s.to.id]).map((s) => [s.to.id, kit.stays[s.to.id]])
+    segments.filter((s) => kit.stays[s.to.id]).map((s) => [s.to.id, kit.stays[s.to.id]]),
   );
-  return { trip, items, summary, journey: journey.parse({ legs, stays, tasks: kit.tasks }) };
+  return {
+    trip,
+    items,
+    summary,
+    journey: journey.parse({ legs, stays, tasks: kit.tasks.filter((task) => !task.deviceOnly) }),
+  };
 }
 
 function parseBackup(value: unknown): Backup | null {
@@ -63,7 +68,7 @@ function parseBackup(value: unknown): Backup | null {
 class CloudError extends Error {
   constructor(
     message: string,
-    readonly status = 0
+    readonly status = 0,
   ) {
     super(message);
   }
@@ -73,7 +78,7 @@ async function request(
   method: string,
   path: string,
   token?: string,
-  body?: unknown
+  body?: unknown,
 ): Promise<unknown> {
   const url = buildUrl('/cloud/' + path);
   if (!url.startsWith('https://'))

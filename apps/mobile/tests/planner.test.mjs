@@ -465,60 +465,136 @@ test('trip preferences persist rapid edits and convert display distances only', 
 });
 
 test('pin survives re-planning and SQLite, incompatible edits leave the schedule intact', async () => {
-  const {id,destinations,startDate}=latest().trip;
-  const [a,b]=localGuide('Jaipur');
-  await state().select(id,destinations[0].id,a);
+  const { id, destinations, startDate } = latest().trip;
+  const [a, b] = localGuide('Jaipur');
+  await state().select(id, destinations[0].id, a);
   await state().optimize(id);
-  const visit=dayStops(latest(),0)[0];
-  const pins={[visit.id]:{date:startDate,start:visit.startMin}};
-  expect(await state().editKit(id,k=>({...k,pins}))).toBe(true);
-  await state().select(id,destinations[0].id,b);
-  expect(dayStops(latest(),0)).toHaveLength(1);
+  const visit = dayStops(latest(), 0)[0];
+  const pins = { [visit.id]: { date: startDate, start: visit.startMin } };
+  expect(await state().editKit(id, (k) => ({ ...k, pins }))).toBe(true);
+  await state().select(id, destinations[0].id, b);
+  expect(dayStops(latest(), 0)).toHaveLength(1);
   await state().optimize(id);
-  const saved=(await readPlans(await getCurrentUserId())).plans[0];
-  expect(dayStops(saved,0).find(step=>step.id===visit.id).startMin).toBe(visit.startMin);
-  const before=latest();
-  expect(await state().setVisitLength(id,visit.id,1440)).toBe(false);
-  expect(await state().select(id,destinations[0].id,a)).toBe(false);
+  const saved = (await readPlans(await getCurrentUserId())).plans[0];
+  expect(dayStops(saved, 0).find((step) => step.id === visit.id).startMin).toBe(visit.startMin);
+  const before = latest();
+  expect(await state().setVisitLength(id, visit.id, 1440)).toBe(false);
+  expect(await state().select(id, destinations[0].id, a)).toBe(false);
   expect(latest()).toBe(before);
-  expect(await state().editKit(id,k=>({...k,pins:{}}))).toBe(true);
-  expect(await state().select(id,destinations[0].id,a)).toBe(true);
+  expect(await state().editKit(id, (k) => ({ ...k, pins: {} }))).toBe(true);
+  expect(await state().select(id, destinations[0].id, a)).toBe(true);
 });
 
 test('undo restores the reviewed selection and cannot overwrite a later visit', async () => {
-  const {id,destinations}=latest().trip;
-  await state().select(id,destinations[0].id,localGuide('Jaipur')[0]);
-  const selection=latest();
-  expect(await state().optimize(id,selection)).toBe(true);
+  const { id, destinations } = latest().trip;
+  await state().select(id, destinations[0].id, localGuide('Jaipur')[0]);
+  const selection = latest();
+  expect(await state().optimize(id, selection)).toBe(true);
   expect(await state().undo(id)).toBe(true);
   expect((await readPlans(await getCurrentUserId())).plans[0].summary).toBeNull();
-  expect(await state().optimize(id,selection)).toBe(false);
+  expect(await state().optimize(id, selection)).toBe(false);
   await state().optimize(id);
-  await state().toggle(id,latest().items[0].id);
+  await state().toggle(id, latest().items[0].id);
   expect(await state().undo(id)).toBe(false);
   expect(latest().items[0].visited).toBe(true);
 });
 
 test('pending bookings survive restart and a repeat search keeps a private reference out of every export', async () => {
-  const {segmentsFor,blankLeg,beginBooking}=await import('../src/services/journey');
-  const {project}=await import('../src/services/progress');
-  const {itineraryHtml}=await import('../src/services/itineraryHtml');
-  const {trip}=latest();
-  const segment=segmentsFor(trip)[0];
-  const leg={...blankLeg(),mode:'flight',departure:'07:00',arrival:'10:00'};
-  const parent='leg/'+segment.id;
-  await state().select(trip.id,segment.to.id,localGuide('Jaipur')[0]);
+  const { segmentsFor, blankLeg, beginBooking } = await import('../src/services/journey');
+  const { project } = await import('../src/services/progress');
+  const { itineraryHtml } = await import('../src/services/itineraryHtml');
+  const { trip } = latest();
+  const segment = segmentsFor(trip)[0];
+  const leg = { ...blankLeg(), mode: 'flight', departure: '07:00', arrival: '10:00' };
+  const parent = 'leg/' + segment.id;
+  await state().select(trip.id, segment.to.id, localGuide('Jaipur')[0]);
   await state().optimize(trip.id);
-  expect(await state().editKit(trip.id,k=>beginBooking(k,segment,'leg',leg))).toBe(true);
-  const stored=(await readPlans(await getCurrentUserId())).plans[0];
+  expect(await state().editKit(trip.id, (k) => beginBooking(k, segment, 'leg', leg))).toBe(true);
+  const stored = (await readPlans(await getCurrentUserId())).plans[0];
   expect(stored.kit.bookings[parent].state).toBe('pending');
-  expect(dayStops(stored,0)[0].startMin).toBeGreaterThanOrEqual(645);
-  const reference='NOT-FOR-SHARING';
-  await state().editKit(trip.id,k=>({...k,bookings:{[parent]:{...k.bookings[parent],state:'booked',reference}}}));
-  await state().editKit(trip.id,k=>beginBooking(k,segment,'leg',{...leg,arrival:'08:00'}));
-  const plan=latest();
-  expect(plan.kit.bookings[parent]).toMatchObject({state:'booked',reference});
+  expect(dayStops(stored, 0)[0].startMin).toBeGreaterThanOrEqual(645);
+  const reference = 'NOT-FOR-SHARING';
+  await state().editKit(trip.id, (k) => ({
+    ...k,
+    bookings: { [parent]: { ...k.bookings[parent], state: 'booked', reference } },
+  }));
+  await state().editKit(trip.id, (k) =>
+    beginBooking(k, segment, 'leg', { ...leg, arrival: '08:00' })
+  );
+  const plan = latest();
+  expect(plan.kit.bookings[parent]).toMatchObject({ state: 'booked', reference });
   expect(plan.kit.legs[segment.id].arrival).toBe('10:00');
-  const {writes}=await connect();
-  expect(JSON.stringify([writes,project(plan,true),itineraryText(plan),itineraryHtml(plan,'share'),itineraryHtml(plan,'private')])).not.toContain(reference);
+  const { writes } = await connect();
+  expect(
+    JSON.stringify([
+      writes,
+      project(plan, true),
+      itineraryText(plan),
+      itineraryHtml(plan, 'share'),
+      itineraryHtml(plan, 'private'),
+    ])
+  ).not.toContain(reference);
+});
+
+test('checklist upgrade moves legacy rows once, retaining done state and device-only privacy', async () => {
+  const { getMeta, setMeta } = await import('../src/storage/sqlite');
+  const { project } = await import('../src/services/progress');
+  const { trip } = latest();
+  const task = { id: randomUUID(), title: 'Get tickets', done: false };
+  await state().editKit(trip.id, (k) => ({ ...k, tasks: [task] }));
+  const key = 'checklist/' + trip.id;
+  await setMeta(key, JSON.stringify([{ id: '1000', text: 'Private reminder', done: true }]));
+  const read = async () => (await readPlans(await getCurrentUserId())).plans[0];
+  const plan = await read();
+  expect(plan.kit.tasks).toMatchObject([
+    task,
+    { title: 'Private reminder', done: true, deviceOnly: true },
+  ]);
+  expect((await read()).kit.tasks).toEqual(plan.kit.tasks);
+  expect(await getMeta(key)).toBeNull();
+  expect(project(plan, true).checks).toEqual([{ ...task, kind: 'task' }]);
+  await setMeta(key, 'bad data');
+  const again = await readPlans(await getCurrentUserId());
+  expect(again.unreadable).toBe(true);
+  expect(again.plans[0].kit.tasks).toEqual(plan.kit.tasks);
+  expect(await getMeta(key)).toBe('bad data');
+});
+
+test('confirmation adds relevant tasks once, preserving existing completed tasks', async () => {
+  const { segmentsFor, blankLeg } = await import('../src/services/journey');
+  const { trip } = latest();
+  const first = segmentsFor(trip)[0];
+  const task = { id: randomUUID(), title: 'Save the offline pack', done: true };
+  await state().editKit(trip.id, (k) => ({
+    ...k,
+    tasks: [task],
+    legs: { [first.id]: { ...blankLeg(), mode: 'train', departure: '22:00', arrival: '06:00' } },
+  }));
+  await state().setStatus(trip.id, 'confirmed');
+  const tasks = latest().kit.tasks;
+  expect(tasks[0]).toEqual(task);
+  expect(tasks.filter((t) => t.title === task.title)).toHaveLength(1);
+  expect(tasks.map((t) => t.title).join(' ')).toMatch(/accessibility.*train.*luggage/);
+  await state().setStatus(trip.id, 'confirmed');
+  expect(latest().kit.tasks).toEqual(tasks);
+});
+
+test('private notes and coordinates are available offline without leaking into shared documents', async () => {
+  const { itineraryHtml } = await import('../src/services/itineraryHtml');
+  const { trip } = latest();
+  const place = localGuide('Jaipur')[0];
+  await state().select(trip.id, trip.destinations[0].id, place);
+  await state().optimize(trip.id);
+  const { id } = latest().items[0];
+  const pin = { date: trip.startDate, start: 780 };
+  await state().setVisitLength(trip.id, id, 60, null, pin, 'Private <gate>');
+  const plan = (await readPlans(await getCurrentUserId())).plans[0];
+  expect(dayStops(plan, 0)[0].startMin).toBe(780);
+  const html = itineraryHtml(plan, 'private');
+  expect(html).toContain('Private &lt;gate&gt;');
+  expect(html).toContain(place.location.lat.toFixed(6));
+  const { writes } = await connect();
+  expect(JSON.stringify([writes, itineraryText(plan), itineraryHtml(plan, 'share')])).not.toContain(
+    'Private'
+  );
 });

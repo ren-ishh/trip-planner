@@ -12,10 +12,12 @@ export function CustomPlace({
   initial,
   city,
   close,
+  added,
 }: {
   initial: string;
   city?: string;
   close: () => void;
+  added?: () => void;
 }) {
   const { trip } = usePlan();
   const { select, error, busy } = useTripStore();
@@ -46,7 +48,10 @@ export function CustomPlace({
       ratingCount: null,
       openingHours: null,
     });
-    if (saved) close();
+    if (saved) {
+      close();
+      added?.();
+    }
   }
   return (
     <Sheet title="Add custom place" close={close}>

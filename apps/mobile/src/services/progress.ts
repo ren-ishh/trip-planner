@@ -22,7 +22,9 @@ export function project(plan: Plan, shareTasks: boolean): GroupDocument {
     done: i.visited,
   }));
   const tasks = shareTasks
-    ? (plan.kit?.tasks ?? []).map((t) => ({ ...t, kind: 'task' as const }))
+    ? (plan.kit?.tasks ?? [])
+        .filter((task) => !task.deviceOnly)
+        .map((t) => ({ ...t, kind: 'task' as const }))
     : [];
   return groupDocument.parse({ itinerary: itineraryText(plan), checks: [...visits, ...tasks] });
 }
@@ -32,7 +34,7 @@ export function project(plan: Plan, shareTasks: boolean): GroupDocument {
 export function mergeProgress(
   local: GroupDocument,
   remote: GroupDocument,
-  baseline: Record<string, boolean>
+  baseline: Record<string, boolean>,
 ) {
   const updates = new Map(remote.checks.map((row) => [row.id, row.done]));
   return {

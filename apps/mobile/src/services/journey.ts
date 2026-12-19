@@ -40,7 +40,15 @@ export const ticketSchema = z.object({
 export const kitSchema = z.object({
   legs: z.record(z.string(), legSchema),
   stays: z.record(z.string(), chosen),
-  tasks: z.array(z.object({ id: z.string().uuid(), title: z.string(), done: z.boolean() })),
+  tasks: z.array(
+    z.object({
+      id: z.string().uuid(),
+      title: z.string(),
+      done: z.boolean(),
+      deviceOnly: z.literal(true).optional(),
+    }),
+  ),
+  notes: z.record(z.string(), z.string().max(600)).optional(),
   tickets: z.array(ticketSchema),
   pins: z
     .record(z.string(), z.object({ date: DateStr, start: z.number().min(0).lt(1440) }))
@@ -305,4 +313,29 @@ export function travelEvents(plan: Plan, day: number) {
       });
   }
   return events.sort((a, b) => (a.time || '24:00').localeCompare(b.time || '24:00'));
+}
+
+export function preparation(trip: Trip, kit: Kit) {
+  const tasks = new Set([
+    'Pack IDs and travel documents',
+    'Pack chargers and medicines',
+    'Save the offline pack',
+  ]);
+  if (trip.travelers.children) tasks.add('Pack children’s travel documents and essentials');
+  if (trip.travelers.seniors) tasks.add('Check accessibility and plan rest breaks');
+  for (const s of segmentsFor(trip)) {
+    const leg = kit.legs[s.id];
+    const transit = leg && timing(s, leg);
+    if (leg?.mode === 'own_vehicle')
+      tasks.add('Check tyres, fuel or charging and vehicle documents');
+    if (leg?.mode === 'train') tasks.add('Verify train times and boarding station');
+    if (leg?.mode === 'flight') tasks.add('Check in for flights and verify baggage limits');
+    if (leg?.mode === 'bus') tasks.add('Confirm bus boarding points and times');
+    if (transit?.nightsInTransit) tasks.add('Arrange luggage storage after overnight travel');
+    if (transit?.nights ?? s.to.nights) tasks.add('Check hotel dates and check-in times');
+  }
+  if (Object.values(kit.bookings ?? {}).some((b) => b.state === 'pending'))
+    tasks.add('Review pending bookings and attach tickets');
+  const existing = new Set(kit.tasks.map((t) => t.title.trim().toLowerCase()));
+  return [...tasks].filter((t) => !existing.has(t.toLowerCase()));
 }

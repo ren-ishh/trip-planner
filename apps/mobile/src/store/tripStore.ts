@@ -1,4 +1,4 @@
-import { emptyKit, kitSchema, segmentsFor, type Kit } from '../services/journey';
+import { preparation, emptyKit, kitSchema, segmentsFor, type Kit } from '../services/journey';
 import { Trip, OpeningPeriod, type Destination } from '@trip/shared';
 import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
@@ -27,6 +27,7 @@ type State = {
     minutes: number,
     hours?: Stop['openingHours'],
     pin?: { date: string; start: number } | null,
+    note?: string,
   ) => Promise<boolean>;
   setStatus: (id: string, status: Trip['status']) => Promise<boolean>;
   toggle: (id: string, itemId: string) => Promise<boolean>;
@@ -75,6 +76,13 @@ export const useTripStore = create<State>((set, get) => {
     });
   }
   async function persist(plan: Plan, previous?: Plan) {
+    if (plan.kit?.notes && previous && plan.items.length < previous.items.length) {
+      const kept = new Set(plan.items.map((i) => i.id));
+      const notes = Object.fromEntries(
+        Object.entries(plan.kit.notes).filter(([id]) => kept.has(id)),
+      );
+      plan = { ...plan, kit: { ...plan.kit, notes } };
+    }
     await db.writePlan(plan, previous);
     set((state) => ({
       previous: state.previous?.after === previous ? undefined : state.previous,
@@ -237,8 +245,19 @@ export const useTripStore = create<State>((set, get) => {
         const next = { ...plan, items, summary: null };
         return plan.summary && existing && items.length ? optimizePlan(next) : next;
       }),
-    setStatus: (id, status) => change(id, (plan) => ({ ...plan, trip: { ...plan.trip, status } })),
-    setVisitLength: (id, itemId, minutes, hours, pin) =>
+    setStatus: (id, status) =>
+      change(id, (plan) => {
+        const trip = { ...plan.trip, status };
+        if (status !== 'confirmed' || plan.trip.status !== 'draft') return { ...plan, trip };
+        const kit = plan.kit ?? emptyKit();
+        const tasks = preparation(trip, kit).map((title) => ({
+          id: randomUUID(),
+          title,
+          done: false,
+        }));
+        return { ...plan, trip, kit: { ...kit, tasks: [...kit.tasks, ...tasks] } };
+      }),
+    setVisitLength: (id, itemId, minutes, hours, pin, note) =>
       change(id, (plan) => {
         if (!Number.isInteger(minutes) || minutes < 10 || minutes > 1440) throw Error();
         const items = plan.items.map((item) =>
@@ -258,14 +277,32 @@ export const useTripStore = create<State>((set, get) => {
             : item,
         );
         const kit = plan.kit ?? emptyKit();
+        const notes = { ...kit.notes };
+        if (note !== undefined) {
+          if (note.trim()) notes[itemId] = note.trim();
+          else delete notes[itemId];
+        }
         const pins = { ...kit.pins };
         if (pin === null) delete pins[itemId];
         else if (pin) pins[itemId] = pin;
-        return optimizePlan({
+        const next = {
           ...plan,
           items,
-          kit: pin === undefined ? plan.kit : kitSchema.parse({ ...kit, pins }),
-        });
+          kit:
+            pin === undefined && note === undefined
+              ? plan.kit
+              : kitSchema.parse({ ...kit, pins, notes }),
+        };
+        const current = plan.items.find((i) => i.id === itemId);
+        if (!current) throw new PlanningConflict('This visit has been removed.');
+        if (
+          note !== undefined &&
+          pin === undefined &&
+          hours === undefined &&
+          current.place.durationMin === minutes
+        )
+          return next;
+        return optimizePlan(next);
       }),
     toggle: (id, itemId) =>
       change(id, (plan) => ({

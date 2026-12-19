@@ -198,7 +198,7 @@ function Journey({ s, show, scope }: { scope?: Scope; s: Segment; show: (kind: E
   );
 }
 
-function Checklist() {
+export function Checklist() {
   const { trip, kit, items } = usePlan();
   const { editKit, setStatus } = useTripStore();
   const [text, setText] = useState('');
@@ -293,6 +293,7 @@ function Checklist() {
                   ]}
                 >
                   {t.title}
+                  {t.deviceOnly ? ' · On device' : ''}
                 </Txt>
               </Tap>
               <IconButton
@@ -310,6 +311,12 @@ function Checklist() {
       <Txt kind="bodySm">
         {items.filter((i) => i.visited).length} of {items.length} places visited · {trip.status}
       </Txt>
+      {trip.status === 'draft' && (
+        <Txt kind="bodySm">
+          Confirm to add preparation tasks based on your travelers, transport and stays. Your
+          current tasks will stay here.
+        </Txt>
+      )}
       {trip.status !== 'completed' && (
         <ActionButton
           icon="check"

@@ -9,17 +9,30 @@ const escape = (text: string) =>
 // a traveler's details, even while rendering an offline snapshot.
 export function itineraryHtml(plan: Plan, purpose: 'share' | 'private') {
   const { title, dates, route, sections, credit } = publicItinerary(plan);
-  const tasks = purpose === 'private' ? plan.kit?.tasks ?? [] : [];
+  const tasks = purpose === 'private' ? (plan.kit?.tasks ?? []) : [];
   const blocks = sections.map(({ heading, rows }) => {
-    const entries = rows.map(({ time, title, detail }) =>
-      `<div><time>${escape(time)}</time><article><b>${escape(title)}</b>
-      <small>${escape(detail)}</small></article></div>`
+    const entries = rows.map(
+      ({ time, title, detail }) =>
+        `<div><time>${escape(time)}</time><article><b>${escape(title)}</b>
+      <small>${escape(detail)}</small></article></div>`,
     );
     return `<section><h2>${escape(heading)}</h2>${entries.join('')}</section>`;
   });
+  if (purpose === 'private' && plan.items.length) {
+    const locations = plan.items.map(({ id, place, visited }) => {
+      const approximate = place.source === 'custom' && place.approximate;
+      const point = approximate
+        ? 'City center estimate'
+        : place.location.lat.toFixed(6) + ', ' + place.location.lng.toFixed(6);
+      const note = plan.kit?.notes?.[id];
+      return `<div><time>${visited ? 'Visited' : 'To visit'}</time><article><b>${escape(place.name)}</b><small>${point}</small>${note ? escape(note) : ''}</article></div>`;
+    });
+    blocks.push(`<section><h2>Coordinates and private notes</h2>${locations.join('')}</section>`);
+  }
   if (tasks.length) {
-    const items = tasks.map(({ done, title }) =>
-      `<div><time>${done ? 'Done' : 'To do'}</time><article>${escape(title)}</article></div>`
+    const items = tasks.map(
+      ({ done, title }) =>
+        `<div><time>${done ? 'Done' : 'To do'}</time><article>${escape(title)}</article></div>`,
     );
     blocks.push(`<section><h2>Checklist</h2>${items.join('')}</section>`);
   }

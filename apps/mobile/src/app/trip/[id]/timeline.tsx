@@ -3,7 +3,7 @@ import { travelEvents, minute } from '@/services/journey';
 import { directionsLink } from '@/services/itinerary';
 import { openLink } from '@/components/TravelEditor';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { VisitEditor } from '@/components/VisitEditor';
 import { ScrollView, View } from 'react-native';
 import { ActionButton } from '@/components/ActionButton';
@@ -14,6 +14,30 @@ import { dayStops, paceWindows } from '@/store/plan';
 import { useTripStore } from '@/store/tripStore';
 import { colors as c } from '@/theme/tokens';
 import { eachDay, pluralize, shortDate, todayStr } from '@/utils/dateHelpers';
+
+function Progress({ label, done, total }: { label: string; done: number; total: number }) {
+  return (
+    <View
+      style={[ui.flex, { gap: 6 }]}
+      accessible
+      accessibilityLabel={label + ' · ' + done + ' of ' + total + ' visited'}
+    >
+      <Txt kind="labelSm">
+        {label} · {done} of {total}
+      </Txt>
+      <View style={{ height: 5, borderRadius: 5, backgroundColor: c.stoneTrack }}>
+        <View
+          style={{
+            height: 5,
+            borderRadius: 5,
+            backgroundColor: c.success,
+            width: total ? (100 * done) / total + '%' : '0%',
+          }}
+        />
+      </View>
+    </View>
+  );
+}
 
 export default function Timeline() {
   const plan = usePlan();
@@ -60,7 +84,16 @@ export default function Timeline() {
           <Icon name={e.point ? 'near_me' : 'chevron_right'} size={18} />
         </Tap>
       ));
-  const overflow = items.filter((i) => i.dayIndex >= days.length);
+  // Previously saved trips may have been planned before transfer buffers.
+  // Keep every displaced visit visible until a new route is accepted.
+  const overflow = useMemo(() => {
+    if (!plan.summary) return [];
+    const assigned = new Set(plan.items.map((item) => item.dayIndex));
+    const visible = new Set(
+      [...assigned].flatMap((index) => dayStops(plan, index).map((s) => s.id)),
+    );
+    return plan.items.filter((item) => !visible.has(item.id));
+  }, [plan]);
   const places = () => router.navigate({ pathname: '/trip/[id]/places', params: { id: trip.id } });
   const window = paceWindows[trip.pace];
   const run = () => setReview(true);
@@ -143,6 +176,20 @@ export default function Timeline() {
             />
           ))}
         </ScrollView>
+        {summary && !!items.length && (
+          <View style={ui.row}>
+            <Progress
+              label={'Day ' + (day + 1)}
+              done={stops.filter((s) => s.item.visited).length}
+              total={stops.length}
+            />
+            <Progress
+              label="Trip"
+              done={items.filter((i) => i.visited).length}
+              total={items.length}
+            />
+          </View>
+        )}
         {!!overflow.length && (
           <View
             style={{

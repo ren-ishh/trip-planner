@@ -21,9 +21,12 @@ export function publicItinerary(plan: Plan) {
   const { trip, items, summary } = plan;
   const days = eachDay(trip.startDate, trip.endDate);
   const sections: Section[] = [];
+  const scheduled = new Set<string>();
   if (summary || plan.kit) {
     days.forEach((date, index) => {
-      const rows: ItineraryRow[] = dayStops(plan, index).map(({ startMin, endMin, item, city }) => ({
+      const stops = dayStops(plan, index);
+      for (const stop of stops) scheduled.add(stop.id);
+      const rows: ItineraryRow[] = stops.map(({ startMin, endMin, item, city }) => ({
         time: fmtMin(startMin) + '–' + fmtMin(endMin),
         title: item.place.name,
         detail: city,
@@ -37,7 +40,7 @@ export function publicItinerary(plan: Plan) {
       sections.push({ heading: formatDayHeader(date, index), rows });
     });
   }
-  const other = items.filter((item) => !summary || item.dayIndex >= days.length);
+  const other = items.filter((item) => !scheduled.has(item.id));
   if (other.length) {
     sections.push({
       heading: summary ? 'Unscheduled' : 'Saved places',
@@ -53,9 +56,10 @@ export function publicItinerary(plan: Plan) {
     dates: shortRange(trip.startDate, trip.endDate),
     route: [trip.originName, ...trip.destinations.map((d) => d.name)].join(' → '),
     sections,
-    credit: plan.kit || items.some(({ place }) => place.source === 'osm')
-      ? 'Geoapify · © OpenStreetMap contributors · https://www.openstreetmap.org/copyright'
-      : '',
+    credit:
+      plan.kit || items.some(({ place }) => place.source === 'osm')
+        ? 'Geoapify · © OpenStreetMap contributors · https://www.openstreetmap.org/copyright'
+        : '',
   };
 }
 

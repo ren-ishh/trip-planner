@@ -15,6 +15,7 @@ export function VisitEditor({ item, close }: { item: Item; close: () => void }) 
   const saved = item.place.openingHours;
   const { trip, kit } = usePlan();
   const pin = kit?.pins?.[item.id];
+  const [note, setNote] = useState(kit?.notes?.[item.id] ?? '');
   const date =
     item.dayIndex < dayCount(trip.startDate, trip.endDate)
       ? addDays(trip.startDate, item.dayIndex)
@@ -46,12 +47,12 @@ export function VisitEditor({ item, close }: { item: Item; close: () => void }) 
           ? null
           : days.flatMap((active, day) => (active ? [{ day, open, close: end }] : []));
     const change =
-      !date || (pin && entry === fmtMin(pin.start))
+      !date || (!entry && !pin) || (pin && entry === fmtMin(pin.start))
         ? undefined
         : entry
           ? { date, start: toMin(entry) }
           : null;
-    if (await setVisitLength(item.tripId, item.id, minutes, hours, change)) close();
+    if (await setVisitLength(item.tripId, item.id, minutes, hours, change, note)) close();
   }
   return (
     <Sheet title={item.place.name} close={close}>
@@ -80,6 +81,16 @@ export function VisitEditor({ item, close }: { item: Item; close: () => void }) 
           </Txt>
         </>
       )}
+      <Txt kind="labelLg">Private note</Txt>
+      <Field
+        accessibilityLabel="Private visit note"
+        multiline
+        maxLength={600}
+        placeholder="Meeting point, entrance or reminder"
+        value={note}
+        onChangeText={setNote}
+      />
+      <Txt kind="bodySm">Saved on this device and in your offline PDF.</Txt>
       <Txt kind="labelLg">Opening hours</Txt>
       {mode === 'keep' &&
         (ranges.size ? (
