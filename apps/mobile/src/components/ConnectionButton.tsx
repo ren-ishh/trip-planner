@@ -28,9 +28,19 @@ export function ConnectionButton({ compact = false }: { compact?: boolean }) {
     setBusy(true);
     setMessage('');
     try {
-      if (isUpdatePending) await Updates.reloadAsync();
-      else if ((await Updates.checkForUpdateAsync()).isAvailable) {
-        await Updates.fetchUpdateAsync();
+      if (isUpdatePending) {
+        await Updates.reloadAsync();
+        return;
+      }
+      const check = await Updates.checkForUpdateAsync();
+      if (check.isAvailable) {
+        const download = await Updates.fetchUpdateAsync();
+        if (download.isNew) {
+          setMessage('Update downloaded. Restarting Wayfinder…');
+          await Updates.reloadAsync();
+        } else {
+          setMessage('No new update was downloaded. Close and reopen the app to apply a pending update.');
+        }
       } else setMessage('You have the latest update.');
     } catch {
       setMessage('Couldn’t update the app. Try again in a moment.');
@@ -92,7 +102,7 @@ export function ConnectionButton({ compact = false }: { compact?: boolean }) {
             </View>
             {Platform.OS !== 'web' && Updates.isEnabled ? (
               <ActionButton
-                label={isUpdatePending ? 'Restart and apply' : 'Check for updates'}
+                label={isUpdatePending ? 'Restart and apply' : 'Check and apply updates'}
                 loading={busy || isChecking || isDownloading}
                 onPress={update}
               />
