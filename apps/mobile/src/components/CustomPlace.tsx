@@ -1,3 +1,4 @@
+import { mapsPin } from '@/services/mapsLink';
 import { useState } from 'react';
 import { randomUUID } from 'expo-crypto';
 import { View } from 'react-native';
@@ -18,13 +19,15 @@ export function CustomPlace({
 }) {
   const { trip } = usePlan();
   const { select, error, busy } = useTripStore();
-  const [name, setName] = useState(initial);
+  const link = /^https?:/i.test(initial.trim());
+  const pin = link ? mapsPin(initial) : null;
+  const [name, setName] = useState(link ? (pin?.name ?? '') : initial);
   const [minutes, setMinutes] = useState('60');
   const [destination, setDestination] = useState(
-    trip.destinations.find((d) => d.id === city) ?? trip.destinations[0]
+    trip.destinations.find((d) => d.id === city) ?? trip.destinations[0],
   );
-  const [lat, setLat] = useState('');
-  const [lng, setLng] = useState('');
+  const [lat, setLat] = useState(pin?.lat.toString() ?? '');
+  const [lng, setLng] = useState(pin?.lng.toString() ?? '');
   const point = readPoint(lat, lng);
   const badPoint = !!(lat.trim() || lng.trim()) && !point;
   const duration = Number(minutes);
@@ -47,6 +50,13 @@ export function CustomPlace({
   }
   return (
     <Sheet title="Add custom place" close={close}>
+      {link && (
+        <Txt kind="bodySm" style={pin ? ui.sage : ui.accent}>
+          {pin
+            ? 'Google Maps pin found. Check the name and destination before adding.'
+            : 'No pin found. Paste a full Google Maps link with coordinates in Places, or enter a name and coordinates here.'}
+        </Txt>
+      )}
       <Field
         value={name}
         onChangeText={setName}
@@ -85,7 +95,7 @@ export function CustomPlace({
         label="Add to trip"
         icon="add"
         loading={busy}
-        disabled={!name.trim() || invalidTime || badPoint}
+        disabled={!name.trim() || (link && !point) || invalidTime || badPoint}
         onPress={add}
       />
     </Sheet>

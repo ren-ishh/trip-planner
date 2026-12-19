@@ -7,11 +7,13 @@ export function UniversalSearchBar({
   onChangeText,
   placeholder = 'Search forts, cafés, lakes…',
   autoFocus,
+  maxLength = 100,
 }: {
   value: string;
   onChangeText: (q: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
+  maxLength?: number;
 }) {
   return (
     <View style={[ui.card, ui.row, { paddingLeft: 15, minHeight: 52, borderRadius: 28 }]}>
@@ -20,7 +22,7 @@ export function UniversalSearchBar({
         value={value}
         onChangeText={onChangeText}
         autoFocus={autoFocus}
-        maxLength={100}
+        maxLength={maxLength}
         autoCorrect={false}
         returnKeyType="search"
         accessibilityLabel={placeholder}

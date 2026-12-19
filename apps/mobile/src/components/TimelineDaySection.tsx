@@ -26,7 +26,7 @@ export function RemoveStop({ item }: { item: Item }) {
               style: 'destructive',
               onPress: () => void select(item.tripId, item.destinationId, item.place),
             },
-          ]
+          ],
         )
       }
     >
@@ -45,13 +45,22 @@ export function TimelineDaySection({
   date: string;
   edit: (id: string) => void;
 }) {
-  const { trip } = usePlan();
+  const { trip, kit } = usePlan();
+  const editKit = useTripStore((s) => s.editKit);
   const unit = usePreferences((s) => s.unit);
   const toggle = useTripStore((s) => s.toggle);
   return (
     <View>
       {stops.map(({ item, startMin, endMin, km, travelMin, city, waitMin }, index) => {
         const { place, visited } = item;
+        const pin = kit?.pins?.[item.id];
+        const togglePin = () =>
+          editKit(trip.id, (current) => {
+            const pins = { ...current.pins };
+            if (pin) delete pins[item.id];
+            else pins[item.id] = { date, start: startMin };
+            return { ...current, pins };
+          });
         const fits =
           checkOpening(place.openingHours, weekdayIndex(date), startMin, place.durationMin) ===
           'ok';
@@ -115,7 +124,17 @@ export function TimelineDaySection({
                         ? ' · Sample data'
                         : ''}
                   </Txt>
-                  <View style={ui.between}>
+                  <Tap
+                    onPress={() => void togglePin()}
+                    accessibilityLabel={
+                      (pin ? 'Unpin ' : 'Pin ') + place.name + ' at ' + fmtMin(startMin)
+                    }
+                  >
+                    <Txt kind="labelMd" style={pin ? ui.sage : ui.accent}>
+                      {pin ? 'Pinned · Unpin' : 'Pin at ' + fmtMin(startMin)}
+                    </Txt>
+                  </Tap>
+                  <View style={[ui.between, ui.line]}>
                     <Tap
                       accessibilityRole="checkbox"
                       accessibilityLabel={'Visited ' + place.name}

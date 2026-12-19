@@ -463,3 +463,38 @@ test('trip preferences persist rapid edits and convert display distances only', 
   expect(distanceLabel(1.609344, 'km')).toBe('1.6 km');
   await savePreferences({ pace: 'balanced', unit: 'km' });
 });
+
+test('pin survives re-planning and SQLite, incompatible edits leave the schedule intact', async () => {
+  const {id,destinations,startDate}=latest().trip;
+  const [a,b]=localGuide('Jaipur');
+  await state().select(id,destinations[0].id,a);
+  await state().optimize(id);
+  const visit=dayStops(latest(),0)[0];
+  const pins={[visit.id]:{date:startDate,start:visit.startMin}};
+  expect(await state().editKit(id,k=>({...k,pins}))).toBe(true);
+  await state().select(id,destinations[0].id,b);
+  expect(dayStops(latest(),0)).toHaveLength(1);
+  await state().optimize(id);
+  const saved=(await readPlans(await getCurrentUserId())).plans[0];
+  expect(dayStops(saved,0).find(step=>step.id===visit.id).startMin).toBe(visit.startMin);
+  const before=latest();
+  expect(await state().setVisitLength(id,visit.id,1440)).toBe(false);
+  expect(await state().select(id,destinations[0].id,a)).toBe(false);
+  expect(latest()).toBe(before);
+  expect(await state().editKit(id,k=>({...k,pins:{}}))).toBe(true);
+  expect(await state().select(id,destinations[0].id,a)).toBe(true);
+});
+
+test('undo restores the reviewed selection and cannot overwrite a later visit', async () => {
+  const {id,destinations}=latest().trip;
+  await state().select(id,destinations[0].id,localGuide('Jaipur')[0]);
+  const selection=latest();
+  expect(await state().optimize(id,selection)).toBe(true);
+  expect(await state().undo(id)).toBe(true);
+  expect((await readPlans(await getCurrentUserId())).plans[0].summary).toBeNull();
+  expect(await state().optimize(id,selection)).toBe(false);
+  await state().optimize(id);
+  await state().toggle(id,latest().items[0].id);
+  expect(await state().undo(id)).toBe(false);
+  expect(latest().items[0].visited).toBe(true);
+});

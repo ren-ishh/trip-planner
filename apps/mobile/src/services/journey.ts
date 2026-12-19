@@ -1,4 +1,4 @@
-import { HHMM, LatLng, TransportMode, type Trip } from '@trip/shared';
+import { DateStr, HHMM, LatLng, TransportMode, type Trip } from '@trip/shared';
 import { haversineKm, ROAD_FACTOR } from '@trip/optimizer';
 import { z } from 'zod';
 import templates from './deep_link_templates.json';
@@ -42,6 +42,9 @@ export const kitSchema = z.object({
   stays: z.record(z.string(), chosen),
   tasks: z.array(z.object({ id: z.string().uuid(), title: z.string(), done: z.boolean() })),
   tickets: z.array(ticketSchema),
+  pins: z
+    .record(z.string(), z.object({ date: DateStr, start: z.number().min(0).lt(1440) }))
+    .optional(),
   packedAt: z.string().optional(),
 });
 export type Leg = z.infer<typeof legSchema>;
@@ -180,7 +183,7 @@ export function trains(s: Segment) {
   return timetable
     .filter(
       ([, from, , , to, , , excluded]) =>
-        from === s.from.name && to === s.to.name && excluded !== weekdayIndex(s.date)
+        from === s.from.name && to === s.to.name && excluded !== weekdayIndex(s.date),
     )
     .map(([number, , from, departure, , to, arrival]) => ({ number, from, departure, to, arrival }))
     .sort((a, b) => a.departure.localeCompare(b.departure));

@@ -1,3 +1,4 @@
+import { RouteReview } from '@/components/RouteReview';
 import { travelEvents, minute } from '@/services/journey';
 import { directionsLink } from '@/services/itinerary';
 import { openLink } from '@/components/TravelEditor';
@@ -17,7 +18,8 @@ import { eachDay, pluralize, shortDate, todayStr } from '@/utils/dateHelpers';
 export default function Timeline() {
   const plan = usePlan();
   const { trip, items, summary } = plan;
-  const { optimize, busy } = useTripStore();
+  const { previous, undo, busy } = useTripStore();
+  const [review, setReview] = useState(false);
   const days = eachDay(trip.startDate, trip.endDate);
   const [active, setActive] = useState(() => {
     const today = days.indexOf(todayStr());
@@ -61,30 +63,34 @@ export default function Timeline() {
   const overflow = items.filter((i) => i.dayIndex >= days.length);
   const places = () => router.navigate({ pathname: '/trip/[id]/places', params: { id: trip.id } });
   const window = paceWindows[trip.pace];
-  const run = () => void optimize(trip.id);
+  const run = () => setReview(true);
+  const preview = review && <RouteReview plan={plan} close={() => setReview(false)} />;
   if (
     !summary &&
     !Object.keys(plan.kit?.legs ?? {}).length &&
     !Object.keys(plan.kit?.stays ?? {}).length
   )
     return (
-      <ScrollView contentContainerStyle={ui.content}>
-        <EmptyState
-          icon="route"
-          title={items.length ? 'Ready to plan your days?' : 'Your days are open'}
-          detail={
-            items.length
-              ? 'Arrange your selected places around travel time and opening hours.'
-              : 'Choose a few places to build your timeline.'
-          }
-        >
-          <ActionButton
-            label={items.length ? 'Auto-Optimize' : 'Choose places'}
-            onPress={items.length ? run : places}
-            loading={busy}
-          />
-        </EmptyState>
-      </ScrollView>
+      <View style={ui.flex}>
+        <ScrollView contentContainerStyle={ui.content}>
+          <EmptyState
+            icon="route"
+            title={items.length ? 'Ready to plan your days?' : 'Your days are open'}
+            detail={
+              items.length
+                ? 'Arrange your selected places around travel time and opening hours.'
+                : 'Choose a few places to build your timeline.'
+            }
+          >
+            <ActionButton
+              label={items.length ? 'Auto-Optimize' : 'Choose places'}
+              onPress={items.length ? run : places}
+              loading={busy}
+            />
+          </EmptyState>
+        </ScrollView>
+        {preview}
+      </View>
     );
   return (
     <View style={ui.flex}>
@@ -112,6 +118,16 @@ export default function Timeline() {
             label={items.length ? 'Optimize sightseeing' : 'Choose places'}
             onPress={items.length ? run : places}
           />
+        )}
+        {previous?.after === plan && (
+          <View style={ui.between}>
+            <Txt kind="bodySm">Route applied</Txt>
+            <Tap disabled={busy} onPress={() => void undo(trip.id)}>
+              <Txt kind="labelMd" style={ui.accent}>
+                Undo
+              </Txt>
+            </Tap>
+          </View>
         )}
         <ScrollView
           horizontal
@@ -143,7 +159,7 @@ export default function Timeline() {
               onPress={() => expand(!expanded)}
             >
               <Txt kind="labelMd" style={[ui.flex, ui.accent]}>
-                {pluralize(overflow.length, 'place')} couldn’t fit the schedule
+                {pluralize(overflow.length, 'place')} outside the schedule
               </Txt>
               <Icon name={expanded ? 'expand_less' : 'expand_more'} color={c.accentText} />
             </Tap>
@@ -156,8 +172,8 @@ export default function Timeline() {
                       {item.place.durationMin > window.dayEndMin - window.dayStartMin
                         ? 'Visit is longer than a full day at this pace.'
                         : item.place.openingHours?.length
-                          ? 'No free slot within opening hours.'
-                          : 'Not enough time for travel and the visit.'}
+                          ? 'Re-optimize or check opening hours.'
+                          : 'Re-optimize to try fitting this visit.'}
                     </Txt>
                   </View>
                   <Tap
@@ -206,6 +222,7 @@ export default function Timeline() {
           </EmptyState>
         )}
       </ScrollView>
+      {preview}
       {edit && <VisitEditor item={edit} close={() => setEditing(undefined)} />}
     </View>
   );
