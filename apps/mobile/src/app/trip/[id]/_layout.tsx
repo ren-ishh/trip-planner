@@ -11,7 +11,7 @@ import { useTripStore } from '@/store/tripStore';
 import { shortRange } from '@/utils/dateHelpers';
 import { colors as c } from '@/theme/tokens';
 
-const TABS = ['Places', 'Timeline', 'Transport', 'Stays', 'Map'] as const;
+const TABS = ['Places', 'Timeline', 'Travel', 'Transport', 'Stays', 'Map'] as const;
 
 function ScrollableSegmentedTabs({
   active,
@@ -22,11 +22,12 @@ function ScrollableSegmentedTabs({
 }) {
   return (
     <ScrollView
+      style={{ flexGrow: 0, marginHorizontal: 14, marginBottom: 10, borderRadius: 26 }}
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{
-        paddingHorizontal: 20,
-        paddingBottom: 10,
+        paddingHorizontal: 4,
+        paddingVertical: 4,
         gap: 2,
         backgroundColor: c.stoneTrack,
         borderRadius: 28,
@@ -38,10 +39,7 @@ function ScrollableSegmentedTabs({
           key={label}
           accessibilityRole="tab"
           accessibilityState={{ selected: i === active }}
-          style={[
-            ui.flex,
-            { minWidth: 70, paddingHorizontal: 12, paddingVertical: 8 },
-          ]}
+          style={{ minWidth: 68 }}
           onPress={() => select(i)}
         >
           <View
@@ -146,6 +144,7 @@ export default function TripLayout() {
         >
           <Tabs.Screen name="places" />
           <Tabs.Screen name="timeline" />
+          <Tabs.Screen name="travel" />
           <Tabs.Screen name="transport" />
           <Tabs.Screen name="stays" />
           <Tabs.Screen name="map" />

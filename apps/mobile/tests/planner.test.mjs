@@ -451,3 +451,15 @@ test('group sync recovers offline edits, merges remote tasks and discards revoke
   await expect(invitation(id, 'viewer')).rejects.toThrow();
   expect(requests).toEqual(['create', 'read', 'update', 'revoke']);
 });
+
+test('trip preferences persist rapid edits and convert display distances only', async () => {
+  const { savePreferences, loadPreferences, usePreferences, distanceLabel } =
+    await import('../src/services/preferences');
+  await Promise.all([savePreferences({ pace: 'relaxed' }), savePreferences({ unit: 'mi' })]);
+  usePreferences.setState({ pace: 'balanced', unit: 'km' });
+  await loadPreferences();
+  expect(usePreferences.getState()).toEqual({ pace: 'relaxed', unit: 'mi' });
+  expect(distanceLabel(1.609344, 'mi')).toBe('1.0 mi');
+  expect(distanceLabel(1.609344, 'km')).toBe('1.6 km');
+  await savePreferences({ pace: 'balanced', unit: 'km' });
+});

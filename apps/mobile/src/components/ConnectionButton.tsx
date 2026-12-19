@@ -1,3 +1,4 @@
+import { useTripStore } from '@/store/tripStore';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
 import { Modal, Platform, View } from 'react-native';
@@ -8,6 +9,7 @@ import { ActionButton } from './ActionButton';
 import { Icon, Sheet, Tap, Txt, ui } from './Wayfinder';
 
 export function ConnectionButton({ compact = false }: { compact?: boolean }) {
+  const count = useTripStore((s) => s.plans.length);
   const { status, checking, checkedAt } = useConnection();
   const { isUpdatePending, isChecking, isDownloading } = Updates.useUpdates();
   const [open, setOpen] = useState(false);
@@ -20,15 +22,25 @@ export function ConnectionButton({ compact = false }: { compact?: boolean }) {
       ? colors.onSurfaceMuted
       : colors.accentText;
 
-  const label = online ? 'Online' : checking ? 'Checking' : 'Offline ready';
+  const label = online ? 'Online' : checking || status === 'Checking' ? 'Checking' : 'Retry connection';
 
   async function update() {
     setBusy(true);
     setMessage('');
     try {
-      if (isUpdatePending) await Updates.reloadAsync();
-      else if ((await Updates.checkForUpdateAsync()).isAvailable) {
-        await Updates.fetchUpdateAsync();
+      if (isUpdatePending) {
+        await Updates.reloadAsync();
+        return;
+      }
+      const check = await Updates.checkForUpdateAsync();
+      if (check.isAvailable) {
+        const download = await Updates.fetchUpdateAsync();
+        if (download.isNew) {
+          setMessage('Update downloaded. Restarting Wayfinder…');
+          await Updates.reloadAsync();
+        } else {
+          setMessage('No new update was downloaded. Close and reopen the app to apply a pending update.');
+        }
       } else setMessage('You have the latest update.');
     } catch {
       setMessage('Couldn’t update the app. Try again in a moment.');
@@ -90,13 +102,17 @@ export function ConnectionButton({ compact = false }: { compact?: boolean }) {
             </View>
             {Platform.OS !== 'web' && Updates.isEnabled ? (
               <ActionButton
-                label={isUpdatePending ? 'Restart and apply' : 'Check for updates'}
+                label={isUpdatePending ? 'Restart and apply' : 'Check and apply updates'}
                 loading={busy || isChecking || isDownloading}
                 onPress={update}
               />
             ) : (
               <Txt kind="bodySm">This build doesn’t receive preview updates.</Txt>
             )}
+            <View style={[ui.line, { paddingTop: 14, gap: 6 }]}>
+              <Txt kind="titleMd">Trips on this device · {count}</Txt>
+              <Txt kind="bodySm">Your saved trips, visits and checklists work offline. Open Travel → Vault to prepare an offline PDF. Live searches and group updates require a connection.</Txt>
+            </View>
           </Sheet>
         </Modal>
       )}

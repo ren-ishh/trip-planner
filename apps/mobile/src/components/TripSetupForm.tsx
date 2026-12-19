@@ -1,3 +1,4 @@
+import { usePreferences } from '@/services/preferences';
 import { useState } from 'react';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
@@ -43,7 +44,7 @@ export function TripSetupForm({
   const [travelers, setTravelers] = useState(
     trip?.travelers ?? { adults: 1, children: 0, seniors: 0 }
   );
-  const [pace, setPace] = useState<Trip['pace']>(trip?.pace ?? 'balanced');
+  const [pace, setPace] = useState<Trip['pace']>(trip?.pace ?? usePreferences.getState().pace);
   const [picker, setPicker] = useState<Picker>(null);
   const nights = diffDays(start, end);
   const [manual, setManual] = useState(() => trip?.destinations.map((d) => d.nights));

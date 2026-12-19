@@ -1,3 +1,4 @@
+import { Distance } from '@/components/Distance';
 import { useState, useCallback } from 'react';
 import { Alert, ScrollView, View, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -197,7 +198,7 @@ export default function Transport() {
                         style={ui.flex}
                       />
                       <Txt kind="bodySm" style={{ color: c.onSurfaceMuted, marginLeft: 8 }}>
-                        {d.km.toFixed(1)} km · {formatDuration(d.minutes)}
+                        <Distance km={d.km} /> · {formatDuration(d.minutes)}
                       </Txt>
                     </View>
                     <View style={[hairlineCard, { padding: 14, gap: 10, backgroundColor: c.surface }]}>

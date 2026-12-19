@@ -1,3 +1,4 @@
+import { Distance } from '@/components/Distance';
 import { useLocalSearchParams } from 'expo-router';
 import { cover } from './Photo';
 import { GroupPanel } from './GroupPanel';
@@ -94,7 +95,7 @@ function Journey({ s, show }: { s: Segment; show: (kind: Editor) => void }) {
             </Txt>
             {car && (
               <Txt kind="bodySm">
-                {car.km} km · {formatDuration(car.minutes)} · ₹{car.cost.toLocaleString('en-IN')}{' '}
+                <Distance km={car.km} /> · {formatDuration(car.minutes)} · ₹{car.cost.toLocaleString('en-IN')}{' '}
                 {leg.toll == null ? 'before tolls' : 'incl. tolls'}
               </Txt>
             )}

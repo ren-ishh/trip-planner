@@ -1,3 +1,5 @@
+import { distanceLabel, usePreferences } from '@/services/preferences';
+import { Distance } from '@/components/Distance';
 import { savedTrains } from '@/storage/trains';
 import { HHMM, PlacesResponse, type LatLng, type Place } from '@trip/shared';
 import { useEffect, useState } from 'react';
@@ -178,7 +180,7 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
                 ₹{cost.cost.toLocaleString('en-IN')} · {cost.fuel.toFixed(1)} L
               </Txt>
               <Txt kind="bodySm">
-                {cost.km} km · {formatDuration(cost.minutes)} ·{' '}
+                <Distance km={cost.km} /> · {formatDuration(cost.minutes)} ·{' '}
                 {km ? 'Your distance' : leg.road ? 'Road route' : 'Approximate distance'}
               </Txt>
               <Txt kind="labelSm">
@@ -311,6 +313,7 @@ export function NearbyEditor({
   close: () => void;
 }) {
   const { trip, items, kit } = usePlan();
+  const unit = usePreferences((s) => s.unit);
   const edit = useTripStore((state) => state.editKit);
   const leg = kit?.legs[s.id] ?? blankLeg();
   const stay = kind === 'stay';
@@ -448,7 +451,7 @@ export function NearbyEditor({
             <Txt kind="labelLg">{place.name}</Txt>
             <Txt kind="bodySm">
               {score
-                ? 'Centrality ' + score.score + '/100 · ' + score.km.toFixed(1) + ' km average'
+                ? 'Centrality ' + score.score + '/100 · ' + distanceLabel(score.km, unit) + ' average'
                 : onRoute && !stay
                   ? 'Near your route'
                   : s.to.name}
