@@ -37,6 +37,24 @@ export default function TabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="vault"
+        options={{
+          title: 'Vault',
+          tabBarIcon: ({ focused }) => (
+            <Icon name="bookmark" color={focused ? c.primary : c.onSurfaceMuted} size={24} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="checklist"
+        options={{
+          title: 'Checklist',
+          tabBarIcon: ({ focused }) => (
+            <Icon name="check" color={focused ? c.primary : c.onSurfaceMuted} size={24} />
+          ),
+        }}
+      />
     </Tabs>
   );
 }
