@@ -2,13 +2,19 @@ import { Place, PlacesResponse } from '@trip/shared'
 import { z } from 'zod'
 import type { PlacesProvider } from './index'
 
+import { weeklyHours } from './hours'
+
 const feature = z.object({
   name: z.string().trim().min(1),
   place_id: z.string().min(1),
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
   categories: z.array(z.string()),
-  datasource: z.object({ sourcename: z.literal('openstreetmap') }),
+  opening_hours: z.unknown().optional(),
+  datasource: z.object({
+    sourcename: z.literal('openstreetmap'),
+    raw: z.object({ opening_hours: z.unknown().optional() }).nullish().catch(undefined),
+  }),
 })
 const response = z.object({ features: z.array(z.object({ properties: z.unknown() })) })
 type Point = { lat: number; lng: number; kind?: 'stay' | 'meal' | 'nature' }
@@ -32,7 +38,7 @@ export class OsmProvider implements PlacesProvider {
   private async lookup({ lat, lng, kind }: Point, term: string) {
     // Round to a neighbourhood. Never put credentials in the cache key.
     const center = [lng.toFixed(3), lat.toFixed(3)].join(',')
-    const url = new URL('/_places/v2', this.origin)
+    const url = new URL('/_places/v3', this.origin)
     url.search = new URLSearchParams({ center, term, kind: kind ?? 'sights' }).toString()
     const cache = typeof caches === 'undefined' ? undefined : caches.default
     const hit = await cache?.match(url.href).catch(() => undefined)
@@ -113,7 +119,7 @@ export class OsmProvider implements PlacesProvider {
           durationMin: category?.includes('museum') ? 90 : 45,
           rating: null,
           ratingCount: null,
-          openingHours: null,
+          openingHours: weeklyHours(p.opening_hours ?? p.datasource.raw?.opening_hours),
           photoRef: null,
         })
       )

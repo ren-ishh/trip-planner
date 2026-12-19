@@ -93,3 +93,27 @@ test('city lookup rejects short strings, deduplicates and returns only credited 
   })
   expect(mock).toHaveBeenCalledTimes(1)
 })
+
+test('places preserve verifiable weekly hours, split shifts and overnight closings', async () => {
+  const properties = {
+    name: 'Test museum', place_id: '1', lat: 26.9, lon: 75.8, categories: ['entertainment.museum'],
+    datasource: { sourcename: 'openstreetmap', raw: { opening_hours: 'Mo-Fr 09:00-12:00,13:00-17:00; Sa 20:00-01:00; Su off' } },
+  }
+  vi.stubGlobal('fetch', async () => Response.json({ features: [{ properties }] }))
+  const data = PlacesResponse.parse(await (await app.request(path, {}, env)).json())
+  const hours = data.places[0].openingHours
+  expect(hours).toHaveLength(11)
+  expect(hours?.some((p) => p.day === 0)).toBe(false)
+  expect(hours?.at(-1)).toEqual({ day: 6, open: '20:00', close: '01:00' })
+})
+
+test('uncertain, seasonal and overlapping rules stay unknown instead of inventing open times', async () => {
+  const { weeklyHours } = await import('../src/hours')
+  expect(weeklyHours('24/7')).toHaveLength(7)
+  expect(weeklyHours('10:00-18:00')?.[0]).toEqual({ day: 0, open: '10:00', close: '18:00' })
+  expect(weeklyHours('Fr-Mo 11:00-24:00')).toHaveLength(4)
+  for (const rule of [null, 'PH off', 'Mo-Su 08:00-18:00; PH off', '24:59-12:00',
+    'Mo-Su 08:00-16:00; Mo off', 'sunrise-sunset', 'We 09:00-09:00']) {
+    expect(weeklyHours(rule)).toBeNull()
+  }
+})
