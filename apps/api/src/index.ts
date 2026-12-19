@@ -1,3 +1,4 @@
+import { groups } from './groups'
 import { roads } from './roads'
 import { cloud } from './backups'
 import { ApiError, Place, PlacesResponse } from '@trip/shared'
@@ -130,6 +131,7 @@ for (const path of ['/places/search', '/places/top']) {
   })
 }
 
+app.route('/group', groups)
 app.route('/roads', roads)
 app.route('/cloud', cloud)
 app.route('/', placesApp)
