@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Trip Planner",
+    "name": "Wayfinder",
     "slug": "trip-planner",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/wayfinder.png",
     "scheme": "tripplanner",
@@ -11,6 +11,8 @@
       "bundleIdentifier": "com.renish.tripplanner"
     },
     "android": {
+      "versionCode": 2,
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#161514",
         "foregroundImage": "./assets/images/wayfinder-foreground.png",

@@ -1,0 +1,4 @@
+!wayfinder-pdf/android/
+!wayfinder-pdf/ios/
+**/build/
+**/.gradle/
