@@ -1,3 +1,4 @@
+import { kitSchema } from '../services/journey';
 import * as Shared from '@trip/shared';
 import { parsePlace, summarySchema, type Plan, type Item } from '../store/plan';
 import * as SQLite from 'expo-sqlite';
@@ -234,7 +235,14 @@ export async function readPlans(ownerId: string) {
         unreadable = true;
       }
     }
-    plans.push({ trip: parsed.data, items, summary });
+    const raw = await getMeta('kit/' + row.id);
+    try {
+      const kit = raw ? kitSchema.parse(JSON.parse(raw)) : undefined;
+      plans.push({ trip: parsed.data, items, summary, kit });
+    } catch {
+      unreadable = true;
+      plans.push({ trip: parsed.data, items, summary });
+    }
   }
   return { plans, unreadable };
 }
@@ -273,6 +281,11 @@ export async function writePlan(plan: Plan, previous?: Plan) {
       now
     );
 
+    if (plan.kit && plan.kit !== previous?.kit) {
+      await tx.runAsync(`INSERT INTO app_meta (key,value,created_at,updated_at,dirty) VALUES (?,?,?,?,1)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at,dirty=1`,
+        'kit/' + t.id, JSON.stringify(plan.kit), now, now);
+    }
     for (const dest of previous?.trip.destinations ?? []) {
       if (!t.destinations.some((d) => d.id === dest.id)) {
         await tx.runAsync(
@@ -341,6 +354,7 @@ export async function deleteTrip(tripId: string) {
   const db = await getDb();
   const now = new Date().toISOString();
   await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync('DELETE FROM app_meta WHERE key=?', 'kit/' + tripId);
     for (const table of ['itinerary_items', 'destinations', 'trips']) {
       const key = table === 'trips' ? 'id' : 'trip_id';
       await tx.runAsync(

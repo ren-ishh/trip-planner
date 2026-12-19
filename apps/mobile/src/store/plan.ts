@@ -1,3 +1,4 @@
+import type { Kit } from '../services/journey';
 import { optimize, scheduleDay, haversineKm, ROAD_FACTOR } from '@trip/optimizer';
 import { ItineraryItem, Place, OptimizeResult, type Trip, type LatLng } from '@trip/shared';
 import { addDays, dayCount, weekdayIndex } from '../utils/dateHelpers';
@@ -20,7 +21,7 @@ export const summarySchema = OptimizeResult.pick({
   optimizedTravelMin: true,
   unoptimizedTravelMin: true,
 });
-export type Plan = { trip: Trip; items: Item[]; summary: Summary | null };
+export type Plan = { kit?: Kit; trip: Trip; items: Item[]; summary: Summary | null };
 
 export function parsePlace(value: unknown): Stop {
   if (
@@ -122,6 +123,7 @@ export function optimizePlan(plan: Plan): Plan {
   }
   const overflow = dayCount(trip.startDate, trip.endDate);
   return {
+    ...plan,
     trip,
     summary: {
       savedMin: Math.round(Math.max(0, baseline - travel)),

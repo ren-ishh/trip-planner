@@ -149,7 +149,7 @@ export function saveBackup(automatic: boolean) {
       else setState({ message: 'Trips changed. Review them and try again.' });
       return;
     }
-    const backup = parseBackup(await request('PUT', 'backup', token, plans));
+    const backup = parseBackup(await request('PUT', 'backup', token, plans.map(({ trip, items, summary }) => ({ trip, items, summary }))));
     if (!backup) throw Error();
     const latest = useTripStore.getState().plans;
     setState({ backup, automatic: automatic && !!latest.length, pending: false,

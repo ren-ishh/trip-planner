@@ -1,3 +1,4 @@
+import { emptyKit, kitSchema, type Kit } from '../services/journey';
 import { Trip, type Destination } from '@trip/shared';
 import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
@@ -15,6 +16,7 @@ type State = {
   draft?: { destination: Destination; place: Stop };
   startWith: (destination: Destination, place: Stop) => void;
   save: (trip: Omit<Trip, 'ownerId' | 'updatedAt'>, fromExplore?: string) => Promise<boolean>;
+  editKit: (id: string, edit: (kit: Kit) => Kit) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   select: (id: string, destinationId: string, place: Stop) => Promise<boolean>;
   setVisitLength: (id: string, itemId: string, minutes: number) => Promise<boolean>;
@@ -84,6 +86,9 @@ export const useTripStore = create<State>((set, get) => {
         set({ status: 'error' });
       }
     },
+    editKit: (id, edit) => change(id, (plan) => ({
+      ...plan, kit: kitSchema.parse(edit(plan.kit ?? emptyKit())),
+    })),
     startWith: (destination, place) => set({ draft: { destination, place } }),
     save: (input, fromExplore) =>
       run(async () => {
@@ -107,7 +112,7 @@ export const useTripStore = create<State>((set, get) => {
             visited: false, updatedAt: trip.updatedAt,
           });
         }
-        const plan = { trip, items, summary: null };
+        const plan = { trip, items, summary: null, kit: old?.kit };
         await persist(old?.summary && items.length ? optimizePlan(plan) : plan, old);
         if (seed && get().draft === seed) set({ draft: undefined });
       }),

@@ -147,3 +147,33 @@ test('network interruption queues the most recent saved version and retries', as
 test('a custom city that shares an object property name has an empty local guide', () => {
   expect(localGuide('constructor')).toEqual([]);
 });
+
+test('private tickets and checklists survive optimization and never enter the backup body', async () => {
+  const { id, destinations } = latest().trip;
+  const ticket = { id: randomUUID(), parent: 'stay/' + destinations[0].id, label: 'Stay',
+    name: 'PRIVATE-BOOKING-REF', ext: 'pdf', is_private: true };
+  const task = { id: randomUUID(), title: 'Pack medicines', done: false };
+  expect(await state().editKit(id, k => ({...k, tickets: [ticket], tasks: [task]}))).toBe(true);
+  await state().select(id, destinations[0].id, localGuide('Jaipur')[0]);
+  await state().optimize(id);
+  await state().save({...latest().trip, title: 'Changed'});
+  const { plans } = await readPlans(await getCurrentUserId());
+  expect(plans[0].kit.tickets).toEqual([ticket]);
+  expect(plans[0].kit.tasks).toEqual([task]);
+  const { writes } = await connect();
+  expect(JSON.stringify(writes)).not.toContain('PRIVATE-BOOKING-REF');
+  expect(writes[0][0]).not.toHaveProperty('kit');
+});
+
+test('Explore selection and trip persist together or are discarded when switching cities', async () => {
+  const { trip } = latest();
+  const city = { ...trip.destinations[0], id: randomUUID(), nights: 4 };
+  const place = localGuide(city.name)[0];
+  state().startWith(city, place);
+  await state().save({...trip, id: randomUUID(), destinations:[city]}, city.id);
+  expect(latest().items[0].place.name).toBe(place.name);
+  expect(state().draft).toBeUndefined();
+  state().startWith(city, place);
+  await state().save({...trip, id: randomUUID(), destinations:[{...city,id:randomUUID()}]}, city.id);
+  expect(latest().items).toEqual([]);
+});

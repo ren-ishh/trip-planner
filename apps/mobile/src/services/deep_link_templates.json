@@ -1,0 +1,8 @@
+{
+  "flight": "https://www.google.com/travel/flights?q={query}",
+  "train": "https://www.irctc.co.in/nget/train-search",
+  "bus": "https://www.redbus.in/bus-tickets/{from}-to-{to}?onward={date}",
+  "stay": "https://www.booking.com/searchresults.html?ss={query}&checkin={date}&checkout={end}",
+  "road": "https://www.google.com/maps/dir/?api=1&origin={origin}&destination={destination}&travelmode=driving",
+  "food": "https://www.google.com/maps/search/?api=1&query={query}"
+}
