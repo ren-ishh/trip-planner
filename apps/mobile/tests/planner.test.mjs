@@ -9,8 +9,19 @@ import { readPlans } from '../src/storage/sqlite';
 import { dayStops } from '../src/store/plan';
 import { getCurrentUserId } from '../src/services/identity';
 
-vi.mock('expo-crypto', () => ({ randomUUID: () => randomUUID() }));
-vi.mock('expo-secure-store', () => ({ isAvailableAsync: async () => false }));
+vi.mock('expo-crypto', () => ({
+  randomUUID: () => randomUUID(),
+  getRandomBytesAsync: async (size) => crypto.getRandomValues(new Uint8Array(size)),
+}));
+vi.mock('expo-secure-store', () => {
+  const keys = new Map();
+  return {
+    isAvailableAsync: async () => false,
+    setItemAsync: async (key, value) => keys.set(key, value),
+    getItemAsync: async (key) => keys.get(key) ?? null,
+    deleteItemAsync: async (key) => keys.delete(key),
+  };
+});
 vi.mock('expo-sqlite', () => ({
   openDatabaseAsync: async () => {
     const db = new DatabaseSync(':memory:');
@@ -351,4 +362,63 @@ test('personal opening hours move a stop to a valid day and survive a local rest
   expect(plans[0].items[0].place.openingHours).toEqual(monday);
   await state().setVisitLength(trip.id, id, 40, null);
   expect(latest().items[0].place.openingHours).toBeNull();
+});
+
+test('group sync recovers offline edits, merges remote tasks and discards revoked credentials', async () => {
+  const { syncGroup, hasGroup, invitation, useGroups } = await import('../src/services/group');
+  const { trip } = latest();
+  const { id } = trip;
+  const task = { id: randomUUID(), title: 'Reserve tickets', done: false };
+  await state().select(id, trip.destinations[0].id, localGuide('Jaipur')[0]);
+  await state().editKit(id, (kit) => ({ ...kit, tasks: [task] }));
+  let online = true;
+  let remote;
+  let owner;
+  let creation;
+  let revision = 1;
+  const requests = [];
+  vi.stubGlobal('fetch', async (url, options) => {
+    if (!online) throw new Error('Offline');
+    const action = new URL(url).pathname.split('/')[2];
+    const payload = JSON.parse(options.body);
+    requests.push(action);
+    if (action === 'create') {
+      creation = payload;
+      remote = payload.document;
+      owner = options.headers.Authorization.slice(7);
+    }
+    if (action === 'update') {
+      remote = payload.document;
+      revision++;
+    }
+    if (action === 'revoke') return Response.json({ revoked: true });
+    return Response.json({
+      revision, role: 'owner', document: remote, expires: '2027-01-02T16:30:00Z',
+    });
+  });
+  await syncGroup(id, 'create', true);
+  expect(await hasGroup(id)).toBe(true);
+  expect(useGroups.getState()[id].expires).toBeDefined();
+  const viewer = await invitation(id, 'viewer');
+  const collaborator = await invitation(id, 'collaborator');
+  expect(new URL(viewer).hash).toContain(creation.viewer);
+  expect(new URL(collaborator).hash).toContain(creation.collaborator);
+  expect(viewer).not.toContain(owner);
+  expect(collaborator).not.toContain(owner);
+  expect(viewer).not.toEqual(collaborator);
+  online = false;
+  await state().toggle(id, latest().items[0].id);
+  await syncGroup(id);
+  expect(useGroups.getState()[id].message).toContain('Local edits are safe');
+  remote.checks.find((c) => c.id === task.id).done = true;
+  revision++;
+  online = true;
+  await syncGroup(id);
+  expect(latest().kit.tasks[0].done).toBe(true);
+  expect(remote.checks.map((c) => c.done)).toEqual([true, true]);
+  await syncGroup(id, 'revoke');
+  await syncGroup(id);
+  expect(await hasGroup(id)).toBe(false);
+  await expect(invitation(id, 'viewer')).rejects.toThrow();
+  expect(requests).toEqual(['create', 'read', 'update', 'revoke']);
 });
