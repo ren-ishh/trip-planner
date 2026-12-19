@@ -23,3 +23,8 @@ test('booking links encode input without changing the provider host', () => {
   expect(link.host).toBe('www.google.com');
   expect(link.searchParams.get('q')).toContain('A & B to Delhi on 2026-12-19');
 });
+test('bus handoff carries the route slug and provider-formatted departure date',()=>{
+  const url = new URL(booking('bus',leg,blankLeg()));
+  expect(url.pathname).toBe('/bus-tickets/jaipur-to-delhi');
+  expect(url.searchParams.get('onward')).toBe('19-Dec-2026');
+});

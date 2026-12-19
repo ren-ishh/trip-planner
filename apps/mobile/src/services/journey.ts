@@ -2,7 +2,7 @@ import { HHMM, LatLng, TransportMode, type Trip } from '@trip/shared';
 import { haversineKm, ROAD_FACTOR } from '@trip/optimizer';
 import { z } from 'zod';
 import templates from './deep_link_templates.json';
-import { addDays, weekdayIndex } from '../utils/dateHelpers';
+import { addDays, weekdayIndex, shortDate } from '../utils/dateHelpers';
 import type { Plan } from '../store/plan';
 
 const chosen = z.object({ name: z.string().min(1), location: LatLng.optional(), osm: z.boolean().optional() });
@@ -83,7 +83,8 @@ export function booking(kind: keyof typeof templates, s: Segment, leg: Leg, name
   const point = (p: LatLng) => p.lat + ',' + p.lng;
   const fields: Record<string,string> = {
     from: slug(s.from.name), to: slug(s.to.name), origin: point(s.from.location), destination: point(s.to.location),
-    date: s.date, end: s.end, query: kind === 'flight'
+    date: kind === 'bus' ? [s.date.slice(8), shortDate(s.date).slice(0,3), s.date.slice(0,4)].join('-') : s.date,
+    end: s.end, query: kind === 'flight'
       ? ['Flights from',s.from.name,'to',s.to.name,'on',s.date,leg.window ?? leg.departure].join(' ')
       : [name, s.to.name].filter(Boolean).join(' '),
   };

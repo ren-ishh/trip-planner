@@ -31,7 +31,8 @@ export default function Places() {
   const [custom, setCustom] = useState(false);
   const city = trip.destinations.some((d) => d.id === destinationId) ? destinationId : undefined;
   const query = useDebouncedValue(input.trim(), 330);
-  const discovery = useDiscovery(trip.destinations, query, city);
+  const discovery = useDiscovery(trip.destinations, query, city,
+    filter === 'Food' ? 'meal' : filter === 'Nature' ? 'nature' : undefined);
   const { choices, states, refresh } = discovery;
   const selected = new Map<string, Choice>();
   for (const item of items) {
@@ -81,7 +82,7 @@ export default function Places() {
     if (filter === 'Heritage' && !/heritage|museum|landmark|historic|fort|palace|sights|castle/i.test(category))
       continue;
     if (filter === 'Food' && !/food|cafe|restaurant|bakery|catering/i.test(category + ' ' + place.name)) continue;
-    if (filter === 'Nature' && !/nature|park|garden|hiking|beach|lake|waterfall/i.test(category + ' ' + place.name)) continue;
+    if (filter === 'Nature' && !/natural|nature|park|garden|hiking|beach|lake|waterfall/i.test(category + ' ' + place.name)) continue;
     const name =
       place.source === 'custom' ? keyFor(choice) : destination.id + ':' + place.name.toLowerCase();
     if (names.has(name)) continue;

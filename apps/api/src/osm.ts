@@ -8,7 +8,7 @@ const feature = z.object({
   categories: z.array(z.string()), datasource: z.object({ sourcename: z.literal('openstreetmap') }),
 })
 const response = z.object({ features: z.array(z.object({ properties: z.unknown() })) })
-type Point = { lat: number; lng: number; kind?: 'stay' | 'meal' }
+type Point = { lat: number; lng: number; kind?: 'stay' | 'meal' | 'nature' }
 const categories = 'tourism.sights,entertainment.museum,tourism.attraction'
 const pending = new Map<string, Promise<Place[]>>()
 
@@ -52,6 +52,7 @@ export class OsmProvider implements PlacesProvider {
   private async fetchPlaces(center: string, term: string, kind?: Point['kind']) {
     const params = new URLSearchParams({
       categories: kind === 'stay' ? 'accommodation.hotel,accommodation.guest_house,accommodation.hostel'
+        : kind === 'nature' ? 'leisure.park,natural'
         : kind === 'meal' ? 'catering.restaurant,catering.cafe,catering.fast_food' : term ? categories + ',catering,commercial,religion,leisure.park' : categories,
       filter: 'circle:' + center + (kind === 'meal' ? ',3500' : ',20000'), bias: 'proximity:' + center,
       lang: 'en', limit: term ? '20' : '40', apiKey: this.key,
@@ -67,7 +68,7 @@ export class OsmProvider implements PlacesProvider {
       const parsed = feature.safeParse(item.properties)
       if (!parsed.success) continue
       const p = parsed.data
-      const category = p.categories.filter(c => /^(tourism|entertainment|catering|commercial|accommodation|religion|leisure)/.test(c)).sort((a,b) => b.length - a.length)[0]
+      const category = p.categories.filter(c => /^(tourism|entertainment|catering|commercial|accommodation|religion|leisure|natural)/.test(c)).sort((a,b) => b.length - a.length)[0]
       const name = p.name.toLowerCase()
       if (unique.has(name)) continue
       const id = 'osm:' + p.place_id

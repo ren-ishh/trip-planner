@@ -203,7 +203,7 @@ export function NearbyEditor({s, kind, close}: {s:Segment;kind:'stay'|'meal';clo
     {ranked.map(({place,score}) => <View key={place.id} style={[ui.line,ui.row]}>
       <Tap style={[ui.flex,{gap:5,paddingVertical:14}]} onPress={() => pick(place.name,place.location,place.source==='osm')}>
         <Txt kind="labelLg">{place.name}</Txt>
-        <Txt kind="bodySm">{score ? 'Centrality ' + score.score + '/100 · ' + score.km.toFixed(1) + ' km average' : s.to.name}</Txt>
+        <Txt kind="bodySm">{score ? 'Centrality ' + score.score + '/100 · ' + score.km.toFixed(1) + ' km average' : onRoute && !stay ? 'Near your route' : s.to.name}</Txt>
         <Txt kind="labelMd" style={ui.accent}>Choose this {stay ? 'stay' : 'stop'}</Txt>
       </Tap>
       <Tap accessibilityLabel={'Directions to ' + place.name} onPress={() => openLink(directionsLink(place.location))}>

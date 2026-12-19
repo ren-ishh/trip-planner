@@ -66,7 +66,7 @@ export const PlaceSearchQuery = z.object({
 })
 
 export const PlaceTopQuery = z.object({
-  kind: z.enum(['stay','meal']).optional(),
+  kind: z.enum(['stay','meal','nature']).optional(),
   city: z.string().trim().min(1).max(100),
   lat: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-90).max(90)),
   lng: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-180).max(180)),
