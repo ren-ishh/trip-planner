@@ -152,6 +152,13 @@ export default function Timeline() {
             onPress={items.length ? run : places}
           />
         )}
+        {summary && (
+          <View style={{ gap: 6 }}>
+            <ActionButton secondary label="Continue to travel" end="arrow_forward"
+              onPress={() => router.navigate({ pathname: '/trip/[id]/travel', params: { id: trip.id, section: 'Bookings' } })} />
+            <Txt kind="bodySm">Plan transport, stays and your preparation checklist next.</Txt>
+          </View>
+        )}
         {previous?.after === plan && (
           <View style={ui.between}>
             <Txt kind="bodySm">Route applied</Txt>

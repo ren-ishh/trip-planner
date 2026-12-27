@@ -247,6 +247,7 @@ export default function Places() {
         keyExtractor={keyFor}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        style={{ flex: 1, minHeight: 0 }}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={{ gap: 8 }}>
@@ -265,7 +266,7 @@ export default function Places() {
                 </Txt>
               </Tap>
             </View>
-            <Txt kind="bodySm">You can also paste a full Google Maps pin link in search.</Txt>
+            <Txt kind="bodySm">Add places you want to visit, then plan your route below. You can also paste a full Google Maps pin link in search.</Txt>
             {filter !== 'Selected' && !!otherCities.length && (
               <View style={{ gap: 4 }}>
                 <Txt kind="labelMd">Looking beyond this trip?</Txt>
@@ -343,9 +344,10 @@ export default function Places() {
               {pluralize(items.length, 'place')} selected
             </Txt>
           </Tap>
-          <Tap disabled={busy} style={styles.optimize} onPress={go}>
+          <Tap disabled={busy} accessibilityLabel="Plan itinerary, review route" style={styles.optimize} onPress={go}>
             <Icon name="auto_awesome" size={17} color={c.accentText} />
-            <Txt kind="labelMd">Auto-Optimize</Txt>
+            <Txt kind="labelMd">Plan itinerary</Txt>
+            <Icon name="arrow_forward" size={16} />
           </Tap>
         </View>
       )}
@@ -390,6 +392,7 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 20, paddingBottom: 24, gap: 12 },
   dock: {
     ...ui.between,
+    flexShrink: 0,
     borderRadius: 34,
     marginHorizontal: 16,
     marginVertical: 10,

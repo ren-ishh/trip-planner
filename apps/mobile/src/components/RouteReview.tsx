@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { View } from 'react-native';
 import { fmtMin } from '@trip/optimizer';
 import { dayStops, optimizePlan, PlanningConflict, type Plan } from '@/store/plan';
@@ -26,6 +26,7 @@ export function RouteReview({
   applied?: () => void;
 }) {
   const { optimize, busy, error } = useTripStore();
+  const applying = useRef(false);
   const review = useMemo(() => {
     try {
       const next = optimizePlan(plan);
@@ -49,17 +50,39 @@ export function RouteReview({
     }
   }, [plan]);
   async function apply() {
-    if (await optimize(plan.trip.id, plan)) {
-      close();
-      applied?.();
-    }
+    if (applying.current || busy) return;
+    applying.current = true;
+    try {
+      if (await optimize(plan.trip.id, plan)) {
+        close();
+        applied?.();
+      }
+    } finally { applying.current = false; }
   }
+  const valid = typeof review !== 'string';
+  const empty = valid && review.after.size === 0 && !plan.summary;
+  const changed = valid && (review.changes.length > 0 || !plan.summary);
+  const footer = valid && !empty ? (
+    <>
+      {error && <Txt style={ui.accent} accessibilityLiveRegion="polite">{error}</Txt>}
+      <ActionButton
+        label={changed ? 'Apply route' : 'Keep route'}
+        loading={busy}
+        icon="check"
+        onPress={changed ? apply : () => { close(); applied?.(); }}
+      />
+      <Txt kind="bodySm" style={{ textAlign: 'center' }}>Your day-by-day itinerary is next.</Txt>
+    </>
+  ) : (
+    <ActionButton secondary label="Back to places" onPress={close} />
+  );
   return (
-    <Sheet title="Review route" close={close}>
+    <Sheet title="Review route" close={close} fullHeight footer={footer}>
       {typeof review === 'string' ? (
         <Txt style={ui.accent}>{review}</Txt>
       ) : (
         <>
+          <Txt kind="labelLg">{review.after.size} of {plan.items.length} places fit the itinerary</Txt>
           <Txt kind="titleMd" style={ui.sage}>
             {Math.round(review.summary.unoptimizedTravelMin)} →{' '}
             {Math.round(review.summary.optimizedTravelMin)} min travel
@@ -74,7 +97,7 @@ export function RouteReview({
             </Txt>
           )}
           {!review.changes.length && (
-            <Txt>{plan.summary ? 'No visits would move.' : 'No visits fit this schedule.'}</Txt>
+            <Txt>{plan.summary ? 'No visits would move.' : 'No visits fit this schedule. Extend the trip dates, change the pace, or choose shorter visits. Your selected places are still saved.'}</Txt>
           )}
           {review.changes.map((item) => (
             <View key={item.id} style={[ui.line, { paddingTop: 10, gap: 4 }]}>
@@ -85,19 +108,6 @@ export function RouteReview({
               </Txt>
             </View>
           ))}
-          {error && <Txt style={ui.accent}>{error}</Txt>}
-          <ActionButton
-            label={review.changes.length || !plan.summary ? 'Apply route' : 'Keep route'}
-            loading={busy}
-            onPress={
-              review.changes.length || !plan.summary
-                ? apply
-                : () => {
-                    close();
-                    applied?.();
-                  }
-            }
-          />
         </>
       )}
     </Sheet>
