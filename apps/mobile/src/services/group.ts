@@ -160,8 +160,16 @@ export async function syncGroup(
 export async function invitation(id: string, role: 'viewer' | 'collaborator') {
   const access = await get(id);
   if (!access) throw Error();
-  return buildUrl('/group') + '#' + access.id + '.' + access[role];
+  return role==='viewer'?'https://wayfinder-trip.vercel.app/share/'+access.id+'#'+access.viewer:buildUrl('/group')+'#'+access.id+'.'+access.collaborator;
 }
 export async function hasGroup(id: string) {
   return !!(await get(id));
+}
+
+export async function bindAccountGroup(id:string){
+  const access=await get(id);
+  if(!access)throw new Error('Create your ordinary group link first.');
+  const {claimAccountOwner}=await import('./accountGroups');
+  await claimAccountOwner(access.id,access.owner);
+  return access.id;
 }

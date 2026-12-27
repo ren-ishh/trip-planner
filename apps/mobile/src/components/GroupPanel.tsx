@@ -5,6 +5,7 @@ import { shareText } from '@/services/shareText';
 import { invitation, syncGroup, useGroups } from '@/services/group';
 import { ActionButton } from './ActionButton';
 import { GroupBudgetCheck } from './GroupBudgetCheck';
+import { AccountGroupSharing } from './AccountGroupSharing';
 import { GroupReadiness } from './GroupReadiness';
 import { usePlan } from './TripContext';
 import { Txt, ui } from './Wayfinder';
@@ -67,6 +68,7 @@ export function GroupPanel({ openBookings, openChecklist }: { openBookings: () =
           Review names and notes for sensitive details. Future changes sync while this trip is open.
         </Txt>
       </View>
+      {group?.active && <AccountGroupSharing />}
       {!!group?.message && (
         <Txt kind="bodySm" accessibilityLiveRegion="polite">
           {group.message}

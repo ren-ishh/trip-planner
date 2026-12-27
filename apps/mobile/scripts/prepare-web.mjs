@@ -9,6 +9,8 @@ const entry = resolve(dist, 'index.html');
 const logo = resolve('assets/images/wayfinder.png');
 const icon = 'wayfinder-icon.png';
 await copyFile(logo, resolve(dist, icon));
+await copyFile(resolve('scripts/shared-trip.html'),resolve(dist,'shared-trip.html'));
+await copyFile(resolve('scripts/shared-trip.js'),resolve(dist,'shared-trip.js'));
 await copyFile(require.resolve('maplibre-gl/dist/maplibre-gl-csp-worker.js'), resolve(dist, 'maplibre-gl-csp-worker.js'));
 const manifest = {
   name: 'Wayfinder', short_name: 'Wayfinder', start_url: '/', scope: '/',

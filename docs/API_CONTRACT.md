@@ -32,3 +32,11 @@ Development base: `http://10.0.2.2:5173` (Android emulator); production uses the
 - Group responses are no-store, no-referrer and noindex; strict document shape and database role/revision enforcement. Existing sharing is capability-based, not account-linked; future shared-ticket access needs independent auth/revocation tests, separate contract.
 - Shared Zod types retain existing required fields and semantics. Optional future fields (including isLocked, anchorType, dayType, bookingStatus) are **contract requests**, not silently added to shared payloads. Current pin/anchor/booking support uses local metadata and derived values.
 - Changes require documented input/output, compatibility and source/license/permission/privacy evaluation, tests and separate reviewed PR when touching shared contracts.
+
+### M3 review-only additions
+
+- Conditional backup PUT and DELETE accept X-Wayfinder-Revision (new clients); an unmatched exact revision returns 409 rather than replacing or deleting another device’s newer snapshot. Existing clients without the header retain compatibility behavior.
+- POST /cloud/auth/google/start accepts an allowlisted callback and S256 challenge; POST /cloud/auth/google/exchange exchanges a code plus verifier and returns an account token/email only after Supabase validates it. Google provider must be configured externally.
+- Static /share/<group-id>#<viewer-secret> forwards to Worker viewer without opening a local database. Public viewer results expose itinerary only, no member auth or ticket storage access via capability links.
+- POST /account-group/:action/:gid uses a real Supabase bearer session for account owner claim, one-use invitation, member list/role read, progress toggle, invite/revocation, ticket reservation/publication/revocation and orphan list. Separate authenticated Storage bucket RLS; no signed/public file URL. GET/POST/DELETE /account-group/ticket/:gid/:id/:ext forwards caller JWT to private Storage, validates extension/signature/4 MiB cap and returns no-store binary data or explicit error.
+- The additive account membership migration is not deployed; production provider/auth/storage behavior requires independent security and separate-account verification before public rollout.

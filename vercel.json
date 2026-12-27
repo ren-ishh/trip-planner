@@ -69,6 +69,14 @@
   ],
   "rewrites": [
     {
+      "source": "/share/:id",
+      "destination": "/shared-trip.html"
+    },
+    {
+      "source": "/oauth-callback",
+      "destination": "/index.html"
+    },
+    {
       "source": "/trip/:path*",
       "destination": "/index.html"
     },

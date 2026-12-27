@@ -36,3 +36,11 @@ test('the web shell contains no credentials and inserts only text', async () => 
   expect(html).not.toContain('server-only')
   expect(html).toContain('location.hash')
 })
+
+test('public viewer projection strips shared checklist and progress even if database returned it',async()=>{
+ const checks=[{id,kind:'task',title:'Private task note',done:false},{id:crypto.randomUUID(),kind:'visit',title:'Visit',done:true}];
+ vi.stubGlobal('fetch',async()=>Response.json({role:'viewer',revision:1,document:{itinerary:'Public itinerary',checks},expires:'2027-01-10T00:00:00Z'}));
+ const res=await req('read',{});
+ expect(res.status).toBe(200);
+ expect((await res.json() as {document:{checks:unknown[]}}).document.checks).toEqual([]);
+});

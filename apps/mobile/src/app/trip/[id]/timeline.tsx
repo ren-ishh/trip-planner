@@ -5,7 +5,7 @@ import { RouteReview } from '@/components/RouteReview';
 import { travelEvents, minute } from '@/services/journey';
 import { directionsLink } from '@/services/itinerary';
 import { openLink } from '@/components/TravelEditor';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { VisitEditor } from '@/components/VisitEditor';
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
@@ -49,14 +49,18 @@ export default function Timeline() {
   const { trip, items, summary } = plan;
   const { previous, undo, busy } = useTripStore();
   const [review, setReview] = useState(false);
+  const params=useLocalSearchParams<{day?:string}>();
   const days = eachDay(trip.startDate, trip.endDate);
-  const [active, setActive] = useState(() => {
+  const [initialDay] = useState(() => {
     const today = days.indexOf(todayStr());
     if (trip.status === 'active' && today >= 0) return today;
     return travelEvents(plan, 0).length
       ? 0
       : Math.min(...items.map((i) => i.dayIndex), days.length);
   });
+  const requestedDay=Number(params.day);
+  const active=params.day!==undefined&&Number.isInteger(requestedDay)&&requestedDay>=0&&requestedDay<days.length?requestedDay:initialDay;
+  const setActive=(day:number)=>router.setParams({day:String(day)});
   const [editing, setEditing] = useState<string>();
   const [moving, setMoving] = useState<string>();
   const moved = items.find(i => i.id === moving);

@@ -378,7 +378,7 @@ export function trains(s: Segment) {
     .sort((a, b) => a.departure.localeCompare(b.departure));
 }
 
-export function travelEvents(plan: Plan, day: number) {
+export function travelEvents(plan: Plan, day: number, publicOnly = false) {
   const events: { time: string; title: string; detail: string; point?: LatLng; parent: string }[] =
     [];
   for (const s of travelSegments(plan.trip,plan.kit)) {
@@ -391,7 +391,7 @@ export function travelEvents(plan: Plan, day: number) {
       events.push({
         time: leg.departure,
         title: s.from.name + ' → ' + s.to.name,
-        detail: [modes[leg.mode], leg.train, leg.window, arrival && 'Arrive ' + arrival + next]
+        detail: [modes[leg.mode], publicOnly ? leg.train && /^\d{5}$/.test(leg.train) ? leg.train : undefined : leg.train, publicOnly ? undefined : leg.window, arrival && 'Arrive ' + arrival + next]
           .filter(Boolean)
           .join(' · '),
         point: s.to.location,

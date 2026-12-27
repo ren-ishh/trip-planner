@@ -105,7 +105,9 @@ groups.post('/:action/:id', async (c) => {
       return c.json(issue('MISSING', 'This link expired or was revoked.'), 404)
     }
     if (action.data === 'revoke') return c.json(z.object({ revoked: z.literal(true) }).parse(reply))
-    return c.json(state.parse(reply))
+    const data=state.parse(reply);
+    if(data.role==='viewer')return c.json({...data,document:{itinerary:data.document.itinerary,checks:[]}});
+    return c.json(data)
   } catch {
     c.header('X-Group-Status', stage)
     return c.json(issue('UNAVAILABLE', 'Group sharing is temporarily unavailable.'), 503)

@@ -31,7 +31,7 @@ export function publicItinerary(plan: Plan) {
         title: item.place.name,
         detail: city,
       }));
-      for (const { time, title, detail } of travelEvents(plan, index)) {
+      for (const { time, title, detail } of travelEvents(plan, index, true)) {
         rows.push({ time, title, detail });
       }
       if (!rows.length) return;

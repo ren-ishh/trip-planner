@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useState } from 'react';
+import { LiveTripSummary } from '@/components/LiveTripSummary';
 import { MapCredits } from '@/components/DiscoveryStatus';
 import { ActionButton } from '@/components/ActionButton';
 import { usePlan } from '@/components/TripContext';
@@ -81,6 +82,7 @@ export default function QuickTripPlan() {
         <Txt kind="bodySm">Follow the days in order. Transport and times are suggestions. Confirm tickets, opening hours and weather before leaving. Allow time for meals and breaks.</Txt>
       </View>
       {!quick && !plan.summary && <View style={[ui.card, { padding: 14, gap: 8 }]}><Txt kind="labelLg">Finish your saved trip</Txt><Txt kind="bodySm">Choose places or add your transport details.</Txt><ActionButton label="Choose places" onPress={() => navigate('places')} /></View>}
+      <LiveTripSummary plan={plan} />
       <Txt kind="titleMd">Day by day</Txt>
       {dates.map((date, index) => {
         const stops = dayStops(plan, index);

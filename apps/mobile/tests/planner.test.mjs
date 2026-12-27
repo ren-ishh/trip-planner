@@ -775,3 +775,20 @@ test('saved return leg uses exact time and remains local; no sightings beyond sa
   expect(dayStops(latest(),0).every(s=>s.endMin<=780)).toBe(true);
   expect((await readPlans(await getCurrentUserId())).plans.find(p=>p.trip.id===trip.id).kit.legs.return.departure).toBe('14:30');
 });
+
+test('account merge restores differing cloud trip once and preserves the original local library',async()=>{
+ const {backupContentKey,mergeAccountCopies}=await import('../src/services/cloud');
+ const original=latest();
+ const other={...original.trip,id:randomUUID(),title:'Remote trip'};
+ let remote={updated_at:'2026-12-25T00:00:00Z',plans:[{trip:other,items:[],summary:null}]};
+ vi.stubGlobal('fetch',async(url,options)=>url.endsWith('/login')?Response.json({token:'session'}):Response.json(remote));
+ await signIn('login','user@example.invalid','password-123');
+ expect(useCloud.getState().mergeReview).toBe(true);
+ await mergeAccountCopies();
+ expect(useCloud.getState().mergeReview).toBe(false);
+ expect(state().plans).toHaveLength(2);
+ expect(state().plans.some(p=>p.trip.id===original.trip.id)).toBe(true);
+ await mergeAccountCopies();
+ expect(state().plans).toHaveLength(2);
+ expect(state().plans.map(backupContentKey)).toHaveLength(2);
+});

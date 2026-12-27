@@ -1,3 +1,4 @@
+import { accountGroups } from './account-groups'
 import { mapsLinks } from './maps-link'
 import { mapTiles } from './map-tiles'
 import { cities } from './cities'
@@ -148,6 +149,7 @@ for (const path of ['/places/search', '/places/top']) {
 
 app.route('/google-places', googlePlaces)
 app.route('/group', groups)
+app.route('/account-group', accountGroups)
 app.route('/cities', cities)
 app.route('/roads', roads)
 app.route('/map', mapTiles)
