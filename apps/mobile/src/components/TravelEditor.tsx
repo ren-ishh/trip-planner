@@ -1,4 +1,4 @@
-import { Coordinates, readPoint } from './Pickers';
+import { CityPicker, Coordinates, readPoint } from './Pickers';
 import { TravelTime } from './BookingDetails';
 import { distanceLabel, usePreferences } from '@/services/preferences';
 import { Distance } from '@/components/Distance';
@@ -19,7 +19,11 @@ import {
   modes,
   pointAlong,
   roadSchema,
+  serviceSearch,
   trains,
+  transferSchema,
+  type JourneyPoint,
+  type TransferPoints,
   type Kit,
   type Leg,
   type Segment,
@@ -39,9 +43,17 @@ export function openLink(url: string) {
   );
 }
 
-export function TransportEditor({ s, close }: { s: Segment; close: () => void }) {
+export function TransportEditor({ s, close, initialMode }: { s: Segment; close: () => void; initialMode?: Leg['mode'] }) {
   const { trip, kit } = usePlan();
-  const saved = kit?.legs[s.id] ?? blankLeg();
+  const saved = kit?.legs[s.id] ?? { ...blankLeg(), ...(initialMode ? { mode: initialMode } : {}) };
+  const [boarding, setBoarding] = useState<JourneyPoint>(() => kit?.transferPoints?.[s.id]?.mode === saved.mode ? kit.transferPoints[s.id].boarding : { name: '' });
+  const [alighting, setAlighting] = useState<JourneyPoint>(() => kit?.transferPoints?.[s.id]?.mode === saved.mode ? kit.transferPoints[s.id].alighting : { name: '' });
+  const [searchFrom, setSearchFrom] = useState(kit?.transferPoints?.[s.id]?.searchFrom ?? s.from.name);
+  const [searchTo, setSearchTo] = useState(kit?.transferPoints?.[s.id]?.searchTo ?? s.to.name);
+  const [picking, setPicking] = useState<'boarding' | 'alighting'>();
+  const saving = useTripStore((state) => state.busy);
+  const saveError = useTripStore((state) => state.error);
+  const [providerReady, setProviderReady] = useState<string>();
   const [leg, set] = useState<Leg>(saved);
   const [km, setKm] = useState(saved.km?.toString() ?? '');
   const [efficiency, setEfficiency] = useState(String(saved.efficiency));
@@ -52,6 +64,16 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
   const edit = useTripStore((state) => state.editKit);
   const driving = leg.mode === 'own_vehicle';
   const train = leg.mode === 'train';
+  const bus = leg.mode === 'bus';
+  const publicTransport = !driving;
+  const pointKind = train ? 'railway station' : bus ? 'bus stand' : 'airport';
+  const transfer = transferSchema.safeParse({
+    mode: leg.mode, boarding: { ...boarding, name: boarding.name.trim() },
+    alighting: { ...alighting, name: alighting.name.trim() },
+    searchFrom: searchFrom.trim() || undefined, searchTo: searchTo.trim() || undefined,
+  });
+  const transfersReady = driving || (transfer.success && (!bus || (!!searchFrom.trim() && !!searchTo.trim())));
+  const activeTransfer: TransferPoints | undefined = publicTransport && transfer.success ? transfer.data : undefined;
   const [options, setOptions] = useState(() => trains(s));
   useEffect(() => {
     if (!train) return;
@@ -89,7 +111,7 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
   const valid =
     ready &&
     HHMM.safeParse(leg.departure).success &&
-    (!leg.arrival || HHMM.safeParse(leg.arrival).success);
+    (!leg.arrival || HHMM.safeParse(leg.arrival).success) && transfersReady;
   function change(mode: Leg['mode']) {
     if (mode === leg.mode) return;
     set({
@@ -100,6 +122,11 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
       train: undefined,
       meal: mode === 'own_vehicle' ? saved.meal : undefined,
     });
+    setProviderReady(undefined);
+    setBoarding({ name: '' });
+    setAlighting({ name: '' });
+    setSearchFrom(s.from.name);
+    setSearchTo(s.to.name);
     error('');
   }
   async function route() {
@@ -137,13 +164,31 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
       />
     </View>
   );
+  function withTransfer(k: Kit): Kit {
+    const transferPoints = { ...k.transferPoints };
+    if (activeTransfer) transferPoints[s.id] = activeTransfer;
+    else delete transferPoints[s.id];
+    return { ...k, transferPoints };
+  }
   const save = async () => {
-    if (!valid) return;
-    if (await edit(trip.id, (k) => ({ ...k, legs: { ...k.legs, [s.id]: value } }))) close();
+    if (!valid || saving) return;
+    if (await edit(trip.id, (k) => withTransfer({ ...k, legs: { ...k.legs, [s.id]: value } }))) close();
   };
+  function setPoint(side: 'boarding' | 'alighting', point: JourneyPoint) {
+    (side === 'boarding' ? setBoarding : setAlighting)(point);
+  }
   return (
-    <Sheet title={s.from.name + ' → ' + s.to.name} close={close}>
+    <>
+    <Sheet title={s.from.name + ' → ' + s.to.name} close={close} fullHeight footer={
+      <>
+        {(!valid && transfersReady) && <Txt style={ui.accent}>Check the numbers and use 24-hour times like 08:30.</Txt>}
+        {!transfersReady && <Txt kind="bodySm">Add your boarding and arrival points first.</Txt>}
+        {!!saveError && <Txt style={ui.accent} accessibilityLiveRegion="polite">{saveError}</Txt>}
+        <ActionButton label="Save journey" icon="check" onPress={save} disabled={!valid || loading} loading={saving} />
+      </>
+    }>
       <Txt kind="bodySm">{formatDate(s.date)} · Local times</Txt>
+      <Txt kind="labelLg">1. How are you traveling?</Txt>
       <View style={ui.wrap}>
         {(Object.keys(modes) as Leg['mode'][]).map((mode) => (
           <Chip
@@ -154,6 +199,45 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
           />
         ))}
       </View>
+      {publicTransport && (
+        <View style={[ui.card, { padding: 14, gap: 10 }]}>
+          <Txt kind="titleMd">2. Where will you board and get off?</Txt>
+          <Txt kind="bodySm">Look up actual mapped stations or terminals, or enter the names from your ticket. Map results do not confirm that a service stops there.</Txt>
+          {bus && (
+            <>
+              <Txt kind="labelLg">Bus ticket search cities</Txt>
+              <Txt kind="bodySm">For a campus, village or address, use the nearest city served by buses.</Txt>
+              <View style={{ gap: 4 }}><Txt kind="labelSm">Search buses from</Txt>
+                <Field accessibilityLabel="Search buses from" value={searchFrom} onChangeText={setSearchFrom} maxLength={100} /></View>
+              <View style={{ gap: 4 }}><Txt kind="labelSm">Search buses to</Txt>
+                <Field accessibilityLabel="Search buses to" value={searchTo} onChangeText={setSearchTo} maxLength={100} /></View>
+              <ActionButton secondary label="Check live bus options" disabled={!searchFrom.trim() || !searchTo.trim()}
+                onPress={() => openLink(serviceSearch(s, leg, { searchFrom: searchFrom.trim(), searchTo: searchTo.trim() }))} />
+            </>
+          )}
+          {(['boarding', 'alighting'] as const).map((side) => {
+            const isFrom = side === 'boarding';
+            const point = isFrom ? boarding : alighting;
+            const label = isFrom ? 'Boarding ' + pointKind : 'Arrival ' + pointKind;
+            return (
+              <View key={side} style={{ gap: 5 }}>
+                <Txt kind="labelSm">{label} · {isFrom ? s.from.name : s.to.name}</Txt>
+                <Field accessibilityLabel={label} placeholder={isFrom ? 'Where do you board?' : 'Where do you get off?'}
+                  value={point.name} onChangeText={(name) => setPoint(side, { name })} maxLength={100} />
+                <ActionButton secondary label={isFrom ? 'Find boarding point' : 'Find arrival point'} icon="search" onPress={() => setPicking(side)} />
+                {!!point.location && <Txt kind="labelSm" style={ui.sage}>Mapped location selected</Txt>}
+              </View>
+            );
+          })}
+          {train && (
+            <>
+              <ActionButton secondary label="Check live train options" onPress={() => openLink(serviceSearch(s, leg))} />
+              <Txt kind="bodySm">In IRCTC, enter {boarding.name || 'your departure station'} → {alighting.name || 'your arrival station'} and {formatDate(s.date)}. No live seat data is available in Wayfinder.</Txt>
+            </>
+          )}
+          {!train && !bus && <ActionButton secondary label="Check flight options" onPress={() => openLink(serviceSearch(s, leg))} />}
+        </View>
+      )}
       {driving ? (
         <>
           <ActionButton
@@ -200,7 +284,7 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
           <Txt kind="bodySm">
             {options.length
               ? 'Verify departure days, times and availability on IRCTC.'
-              : 'No saved train for this route and day. Enter the times from your ticket.'}
+              : 'No reference timetable for this route and day. This does not mean trains are unavailable. Check IRCTC.'}
           </Txt>
           {options.map((t) => (
             <Tap
@@ -213,9 +297,11 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
                   backgroundColor: leg.train === t.number ? colors.successTint : colors.surface,
                 },
               ]}
-              onPress={() =>
-                set({ ...leg, train: t.number, departure: t.departure, arrival: t.arrival })
-              }
+              onPress={() => {
+                set({ ...leg, train: t.number, departure: t.departure, arrival: t.arrival });
+                setBoarding({ name: t.from });
+                setAlighting({ name: t.to });
+              }}
             >
               <Txt kind="labelLg">
                 {t.departure} {t.from} → {t.arrival} {t.to}
@@ -254,6 +340,8 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
           </Txt>
         </>
       )}
+      <Txt kind="labelLg">{driving ? "2. When will you leave?" : "3. Enter service times"}</Txt>
+      {!driving && <Txt kind="bodySm">Use the timetable or ticket. Leave arrival blank if it is not known yet; the planner will not invent a duration.</Txt>}
       <View style={ui.row}>
         <View style={[ui.flex, { gap: 5 }]}>
           <Txt kind="labelSm">Depart · HH:MM</Txt>
@@ -277,27 +365,25 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
           </View>
         )}
       </View>
-      {!valid && <Txt style={ui.accent}>Check the numbers and use 24-hour times like 08:30.</Txt>}
       {valid && !driving && <TravelTime s={s} leg={value} />}
-      <ActionButton label="Save journey" icon="check" onPress={save} disabled={!valid || loading} />
-      <ActionButton
-        secondary
-        label={
-          driving
-            ? 'Directions'
-            : train
-              ? 'Check IRCTC'
-              : 'Search ' + modes[leg.mode].toLowerCase() + 's'
-        }
-        disabled={!valid || loading}
-        onPress={async () => {
-          if (value.mode === 'own_vehicle') return openLink(booking('road', s, value));
-          if (await edit(trip.id, (k) => beginBooking(k, s, 'leg', value))) {
-            close();
-            openLink(booking(value.mode, s, value));
-          }
-        }}
-      />
+      {driving ? (
+        <ActionButton secondary label="Open road directions" onPress={() => openLink(booking('road', s, value))} />
+      ) : (
+        <>
+          <ActionButton secondary label="Save pending booking details" disabled={!valid || loading || saving}
+            onPress={async () => {
+              // Keep operator navigation on a separate, immediate tap so a
+              // mobile browser cannot block a popup after asynchronous saving.
+              if (await edit(trip.id, (k) => {
+                const bookingKit = beginBooking(k, s, 'leg', value);
+                return k.bookings?.['leg/' + s.id]?.state === 'booked' ? bookingKit : withTransfer(bookingKit);
+              })) setProviderReady(serviceSearch(s, value, activeTransfer));
+            }} />
+          {providerReady && (
+            <ActionButton secondary label="Open provider now" end="arrow_forward" onPress={() => { openLink(providerReady); close(); }} />
+          )}
+        </>
+      )}
       {train &&
         options.map((t) => (
           <Tap
@@ -308,6 +394,15 @@ export function TransportEditor({ s, close }: { s: Segment; close: () => void })
           </Tap>
         ))}
     </Sheet>
+    {picking && (
+      <CityPicker label={picking === 'boarding' ? 'Find boarding point' : 'Find arrival point'}
+        initialQuery={((picking === 'boarding' ? boarding.name || (searchFrom + ' ' + pointKind) : alighting.name || (searchTo + ' ' + pointKind))).slice(0, 100)}
+        pointSearch pointMode={train ? "train" : bus ? "bus" : "flight"} near={picking === "boarding" ? s.from.location : s.to.location} close={() => setPicking(undefined)} pick={(city) => {
+          setPoint(picking, { name: city.name, location: city.location });
+          setPicking(undefined);
+        }} />
+    )}
+    </>
   );
 }
 

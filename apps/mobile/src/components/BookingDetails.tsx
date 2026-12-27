@@ -12,21 +12,24 @@ import { Field, Icon, Sheet, Tap, Txt, ui } from './Wayfinder';
 
 export function TravelTime({ s, leg }: { s: Segment; leg: Leg }) {
   const info = timing(s, leg);
-  if (info.total === null || info.ready === null)
-    return (
-      <Txt kind="bodySm">Arrival unknown. Add the time on your ticket to reserve travel time.</Txt>
-    );
   return (
     <View style={{ gap: 4 }}>
-      <Txt kind="labelMd" style={ui.sage}>
-        Estimated total · {formatDuration(info.total)}
-      </Txt>
-      {!!info.before && (
-        <Txt kind="bodySm">
-          Includes {info.before} min before departure and {info.after} min after arrival. Ready by{' '}
-          {clock(info.ready)}
-          {info.ready >= 1440 ? ' (+' + Math.floor(info.ready / 1440) + ' day)' : ''}.
-        </Txt>
+      {!!info.before && <Txt kind="labelMd" style={ui.sage}>
+        Be at boarding point by {clock(info.leave)}{info.leave < 0 ? ' (previous day)' : ''}
+      </Txt>}
+      {info.total === null || info.ready === null ? (
+        <Txt kind="bodySm">Arrival unknown. Add the time on your ticket to reserve travel time.</Txt>
+      ) : (
+        <>
+          <Txt kind="labelMd" style={ui.sage}>Estimated journey + buffers · {formatDuration(info.total)}</Txt>
+          {!!info.before && (
+            <Txt kind="bodySm">
+              Includes {info.before} min before departure and {info.after} min after arrival. Ready by{' '}
+              {clock(info.ready)}{info.ready >= 1440 ? ' (+' + Math.floor(info.ready / 1440) + ' day)' : ''}.
+              First and last mile are not included.
+            </Txt>
+          )}
+        </>
       )}
       {!!info.nightsInTransit && (
         <Txt kind="bodySm" style={ui.accent}>

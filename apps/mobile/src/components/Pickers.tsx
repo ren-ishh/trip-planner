@@ -1,4 +1,6 @@
 import { apiGet } from '@/services/api';
+import { haversineKm } from '@trip/optimizer';
+import { isTransportPoint } from '@/services/transportPoints';
 import { z } from 'zod';
 import { MapCredits } from './DiscoveryStatus';
 import { useEffect, useState } from 'react';
@@ -69,12 +71,20 @@ export function CityPicker({
   label,
   close,
   pick,
+  initialQuery = "",
+  pointSearch = false,
+  pointMode,
+  near,
 }: {
   label: string;
   close: () => void;
   pick: (city: City) => void;
+  initialQuery?: string;
+  pointSearch?: boolean;
+  pointMode?: "train" | "bus" | "flight";
+  near?: LatLng;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery.slice(0, 100));
   const [manual, setManual] = useState(false);
   const [manualName, setManualName] = useState('');
   const [lat, setLat] = useState('');
@@ -85,7 +95,7 @@ export function CityPicker({
   const key = query.trim();
   const isLink = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.|maps\.app\.goo\.gl|goo\.gl)/i.test(key);
   const pin = isLink ? mapsPin(key) : null;
-  const matches = isLink ? [] : matchCities(key);
+  const matches = isLink || pointSearch ? [] : matchCities(key);
   const lookupReady = !manual && !isLink && key.length >= 3 && key.length <= 100;
   const [found, setFound] = useState<{
     key: string;
@@ -93,6 +103,7 @@ export function CityPicker({
     failed: boolean;
   }>();
   const current = found?.key === key ? found : undefined;
+  const mapped = current?.results.filter((item) => !pointMode || isTransportPoint(item.name, pointMode)) ?? [];
 
   useEffect(() => {
     if (!lookupReady) return;
@@ -140,14 +151,14 @@ export function CityPicker({
       ) : (
         <>
           <UniversalSearchBar
-            placeholder="Search any place, village, school…"
+            placeholder={pointSearch ? "Search station or terminal" : "Search any place, village, school…"}
             value={query}
             onChangeText={(value) => {
               setQuery(value);
               setPinLabel(undefined);
               if (value.trim() !== key) setFound(undefined);
             }}
-            autoFocus={Platform.OS !== 'web'}
+            autoFocus={Platform.OS !== 'web' && !initialQuery}
             maxLength={2000}
           />
           {pin ? (
@@ -177,11 +188,12 @@ export function CityPicker({
             </Txt>
           ) : lookupReady ? (
             current ? (
-              current.results.length ? (
+              mapped.length ? (
                 <>
-                  <Txt kind="labelLg">Online locations</Txt>
+                  <Txt kind="labelLg">{pointSearch ? "Mapped stop candidates" : "Online locations"}</Txt>
+                  {pointSearch && <Txt kind="bodySm">Check the exact boarding point on your ticket. Mapped places do not prove service availability.</Txt>}
                   <MapCredits />
-                  {current.results.map((city) => (
+                  {mapped.map((city) => (
                     <Tap
                       key={JSON.stringify([city.name, city.location])}
                       onPress={() => pick({ name: city.name, location: city.location })}
@@ -189,6 +201,7 @@ export function CityPicker({
                     >
                       <Txt kind="labelLg">{city.name}</Txt>
                       <Txt kind="bodySm">{city.region || `${city.location.lat}, ${city.location.lng}`}</Txt>
+                      {near && <Txt kind="labelSm">{Math.round(haversineKm(near, city.location) * 10) / 10} km straight line from trip point</Txt>}
                     </Tap>
                   ))}
                 </>
@@ -215,7 +228,7 @@ export function CityPicker({
             <Txt kind="bodySm">
               {key.length > 100
                 ? 'Use a place name up to 100 characters, or paste a full map pin.'
-                : 'Search for villages, addresses, schools and other mapped places, or paste a map pin.'}
+                : pointSearch ? 'Search the exact station or terminal name and town, or paste a map pin.' : 'Search for villages, addresses, schools and other mapped places, or paste a map pin.'}
             </Txt>
           )}
           <Tap

@@ -37,8 +37,19 @@ export const ticketSchema = z.object({
   ext: z.enum(['jpg', 'png', 'pdf']),
   is_private: z.literal(true),
 });
+const transferPoint = z.object({ name: z.string().trim().min(1).max(100), location: LatLng.optional() });
+export const transferSchema = z.object({
+  mode: TransportMode,
+  boarding: transferPoint,
+  alighting: transferPoint,
+  searchFrom: z.string().trim().min(1).max(100).optional(),
+  searchTo: z.string().trim().min(1).max(100).optional(),
+});
+export type TransferPoints = z.infer<typeof transferSchema>;
 export const kitSchema = z.object({
   legs: z.record(z.string(), legSchema),
+  // Boarding/drop-off details are local-only and not included in cloud/group exports.
+  transferPoints: z.record(z.string(), transferSchema).optional(),
   stays: z.record(z.string(), chosen),
   tasks: z.array(
     z.object({
@@ -86,7 +97,7 @@ export const modes = {
 } as const;
 export const minute = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
 export function clock(value: number) {
-  const total = Math.round(value) % 1440;
+  const total = ((Math.round(value) % 1440) + 1440) % 1440;
   return (
     String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0')
   );
@@ -206,6 +217,35 @@ export function pointAlong(points: LatLng[], fraction: number) {
     remaining -= length;
   }
   return points[points.length - 1];
+}
+
+export type JourneyPoint = { name: string; location?: LatLng };
+export function mapRoute(from: JourneyPoint, to: JourneyPoint, mode?: 'driving' | 'transit') {
+  const point = (p: JourneyPoint) => p.location ? p.location.lat + ',' + p.location.lng : p.name;
+  return 'https://www.google.com/maps/dir/?' + new URLSearchParams({
+    api: '1', origin: point(from), destination: point(to), ...(mode ? { travelmode: mode } : {}),
+  }).toString();
+}
+
+export function transferRoute(s: Segment, leg: Leg, points?: TransferPoints) {
+  if (leg.mode === 'own_vehicle') return [];
+  if (!points || points.mode !== leg.mode) return [];
+  // Manually entered terminal names remain unverified; include the trip
+  // locality for directions when no exact map coordinates were selected.
+  const withArea = (p: JourneyPoint, area: string): JourneyPoint => p.location ? p : { name: p.name + ', ' + area };
+  const board = withArea(points.boarding, points.searchFrom ?? s.from.name);
+  const exit = withArea(points.alighting, points.searchTo ?? s.to.name);
+  return [
+    { label: 'Get to boarding point', from: s.from.name, to: points.boarding.name, url: mapRoute(s.from, board) },
+    { label: 'Take ' + modes[leg.mode].toLowerCase(), from: points.boarding.name, to: points.alighting.name,
+      time: leg.departure + (leg.arrival ? ' → ' + leg.arrival + (minute(leg.arrival) < minute(leg.departure) ? ' (+1 day)' : '') : ' · arrival unknown') },
+    { label: 'Continue to destination', from: points.alighting.name, to: s.to.name, url: mapRoute(exit, s.to) },
+  ];
+}
+
+export function serviceSearch(s: Segment, leg: Leg, points?: Pick<TransferPoints, 'searchFrom' | 'searchTo'>) {
+  if (leg.mode !== 'bus' || !points?.searchFrom || !points.searchTo) return booking(leg.mode === 'own_vehicle' ? 'road' : leg.mode, s, leg);
+  return booking('bus', { ...s, from: { ...s.from, name: points.searchFrom }, to: { ...s.to, name: points.searchTo } }, leg);
 }
 
 export function booking(kind: keyof typeof templates, s: Segment, leg: Leg, name = '') {
