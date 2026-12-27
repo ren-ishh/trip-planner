@@ -1,7 +1,7 @@
 import { LatLng } from '@trip/shared';
 
 // Parse only explicit pins. The @lat,lng pair is usually the camera position.
-// Never resolve short links or send a pasted URL to a places provider.
+// This parser is offline-only. Short-link expansion is a separate explicit Worker request.
 export function mapsPin(input: string) {
   try {
     const url = new URL(input.trim());

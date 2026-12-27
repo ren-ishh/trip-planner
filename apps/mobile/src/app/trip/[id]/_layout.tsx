@@ -9,7 +9,8 @@ import { EmptyState, IconButton, Tap, Txt, ui } from '@/components/Wayfinder';
 import { GlassBackground } from '@/components/GlassSurface';
 import { TripContext } from '@/components/TripContext';
 import { useTripStore } from '@/store/tripStore';
-import { shortRange } from '@/utils/dateHelpers';
+import { dayCount, shortRange } from '@/utils/dateHelpers';
+import { groupReadiness } from '@/services/groupReadiness';
 import { colors as c } from '@/theme/tokens';
 
 const TABS = ['Plan', 'Places', 'Timeline', 'Travel', 'Transport', 'Stays', 'Map'] as const;
@@ -119,6 +120,11 @@ export default function TripLayout() {
       </SafeAreaView>
     );
   const { trip } = plan;
+  const readiness = groupReadiness(plan);
+  const pending = readiness.bookings.pending;
+  const missing = readiness.transport.missing + readiness.transport.arrivalUnknown + readiness.transport.confirmationMissing + readiness.stays.missing + readiness.stays.datesUncertain + readiness.stays.confirmationMissing + readiness.bookings.stale;
+  const label = trip.status === 'active' ? 'Live' : trip.status === 'completed' ? 'Completed' : pending ? pending + ' bookings pending' : trip.status === 'confirmed' && !missing ? 'Ready' : 'Draft';
+  const routeLine = [trip.originName, ...trip.destinations.map(d=>d.name+(d.nights?' '+d.nights+'N':''))].join(' → ');
   return (
     <TripContext.Provider value={plan}>
       <SafeAreaView style={ui.page}>
@@ -156,6 +162,12 @@ export default function TripLayout() {
             label="Edit trip"
             onPress={() => router.push({ pathname: '/trip/new', params: { edit: id } })}
           />
+        </View>
+        <View style={{paddingHorizontal:20,paddingBottom:8,gap:3}}>
+          <Txt kind="labelSm" numberOfLines={2}>{routeLine}</Txt>
+          <Txt kind="labelSm" style={label === 'Ready' || label === 'Live' ? ui.sage : ui.muted}>
+            {dayCount(trip.startDate,trip.endDate)} days · {trip.travelers.adults} adult{trip.travelers.adults===1?'':'s'}{trip.travelers.children?' · '+trip.travelers.children+' children':''}{trip.travelers.seniors?' · '+trip.travelers.seniors+' seniors':''} · {label}
+          </Txt>
         </View>
         {error && (
           <Tap style={{ marginHorizontal: 20 }} onPress={clear}>

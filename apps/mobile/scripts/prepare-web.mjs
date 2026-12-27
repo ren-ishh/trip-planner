@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
 import { copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 
 const dist = resolve('dist');
 const entry = resolve(dist, 'index.html');
 const logo = resolve('assets/images/wayfinder.png');
 const icon = 'wayfinder-icon.png';
 await copyFile(logo, resolve(dist, icon));
+await copyFile(require.resolve('maplibre-gl/dist/maplibre-gl-csp-worker.js'), resolve(dist, 'maplibre-gl-csp-worker.js'));
 const manifest = {
   name: 'Wayfinder', short_name: 'Wayfinder', start_url: '/', scope: '/',
   display: 'standalone', background_color: '#FAF8F5', theme_color: '#161514',
@@ -28,7 +31,7 @@ async function list(directory) {
 const publicPaths = (await list(dist))
   .map(file => '/' + relative(dist, file).replaceAll('\\', '/'))
   .filter(path => /^\/(assets\/|_expo\/static\/)/.test(path) ||
-    ['/index.html','/favicon.ico','/manifest.webmanifest','/wayfinder-icon.png','/register-sw.js','/web-viewport.js'].includes(path))
+    ['/index.html','/favicon.ico','/manifest.webmanifest','/wayfinder-icon.png','/register-sw.js','/web-viewport.js','/maplibre-gl-csp-worker.js'].includes(path))
   .sort();
 const version = createHash('sha256').update(html).update(JSON.stringify(publicPaths)).update(viewport).update('wayfinder-shell-v2').digest('hex').slice(0, 16);
 // Only published static files are cached. User documents, group requests and

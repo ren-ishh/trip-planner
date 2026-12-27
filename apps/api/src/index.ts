@@ -1,3 +1,5 @@
+import { mapsLinks } from './maps-link'
+import { mapTiles } from './map-tiles'
 import { cities } from './cities'
 import { googlePlaces } from './google-places'
 import { groups } from './groups'
@@ -10,7 +12,7 @@ import { cors } from 'hono/cors'
 import { z } from 'zod'
 
 type PlaceData = z.infer<typeof Place>
-type ProviderQuery = { lat: number; lng: number }
+type ProviderQuery = { lat: number; lng: number; kind?: 'stay' | 'meal' | 'nature' }
 
 export interface PlacesProvider {
   cached?: boolean
@@ -61,6 +63,7 @@ export class FixtureProvider implements PlacesProvider {
 }
 
 export const PlaceSearchQuery = z.object({
+  kind: z.enum(['stay','meal','nature']).optional(),
   q: z.string().trim().min(1).max(100),
   lat: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-90).max(90)),
   lng: z.string().trim().min(1).pipe(z.coerce.number<string>().min(-180).max(180)),
@@ -84,7 +87,8 @@ const RATE_WINDOW_MS = 60_000
 app.use('*', cors({ origin: '*', allowMethods: ['GET', 'PUT', 'DELETE', 'POST', 'OPTIONS'] }))
 app.use('*', async (c, next) => {
   const forwardedFor = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')
-  const client = forwardedFor?.split(',')[0]?.trim() || 'unknown'
+  const tileRequest = c.req.path.startsWith('/map/')
+  const client = (forwardedFor?.split(',')[0]?.trim() || 'unknown') + (tileRequest ? ':map' : '')
   const now = Date.now()
   let window = requestCounts.get(client)
 
@@ -94,7 +98,7 @@ app.use('*', async (c, next) => {
   }
 
   window.count += 1
-  if (window.count > RATE_LIMIT) {
+  if (window.count > (tileRequest ? 180 : RATE_LIMIT)) {
     return c.json(errorBody('RATE_LIMITED', 'Too many requests'), 429)
   }
   await next()
@@ -146,6 +150,8 @@ app.route('/google-places', googlePlaces)
 app.route('/group', groups)
 app.route('/cities', cities)
 app.route('/roads', roads)
+app.route('/map', mapTiles)
+app.route('/maps-link', mapsLinks)
 app.route('/cloud', cloud)
 app.route('/', placesApp)
 

@@ -13,6 +13,7 @@ import { routes, sameRoutePoint, splitNights, type City } from '@/services/guide
 import { addDays, diffDays, pluralize, shortDate, todayStr } from '@/utils/dateHelpers';
 import { colors as c } from '@/theme/tokens';
 import { Calendar, CityPicker } from './Pickers';
+import { ReorderHandle } from './ReorderHandle';
 import { NumberStepper } from './NumberStepper';
 import { ActionButton } from './ActionButton';
 import { Field, Icon, IconButton, Tap, Txt, ui } from './Wayfinder';
@@ -63,13 +64,16 @@ export function TripSetupForm({
       : splitNights(origin, stops, nights);
   const suggestion = stops.map((d) => d.name).join(' & ');
   const close = () => setPicker(null);
-  function moveEarlier(index: number) {
+  function moveStop(index: number, delta: number) {
+    const target = Math.max(0, Math.min(stops.length - 1, index + delta));
+    if (target === index) return;
     const reordered = stops.slice();
-    [reordered[index - 1], reordered[index]] = [reordered[index], reordered[index - 1]];
+    reordered.splice(target, 0, reordered.splice(index, 1)[0]);
     setStops(reordered);
+    // Night choices follow the destination, never the visual slot.
     if (manual) {
       const next = split.slice();
-      [next[index - 1], next[index]] = [next[index], next[index - 1]];
+      next.splice(target, 0, next.splice(index, 1)[0]);
       setManual(next);
     }
   }
@@ -206,14 +210,6 @@ export function TripSetupForm({
                       {city?.name ?? (i ? 'Choose a destination' : 'Where from?')}
                     </Txt>
                   </Tap>
-                  {i > 1 && (
-                    <IconButton
-                      plain
-                      name="arrow_upward"
-                      label={'Move ' + city?.name + ' earlier'}
-                      onPress={() => moveEarlier(i - 1)}
-                    />
-                  )}
                   {i > 0 && stops.length > 1 ? (
                     <IconButton
                       plain
@@ -229,6 +225,15 @@ export function TripSetupForm({
                   )}
                 </View>
               ))}
+              {stops.length > 1 && <View style={[ui.line, { paddingVertical: 8 }]}>
+                <Txt kind="labelSm">Reorder destinations</Txt>
+                {stops.map((stop, index) => <View key={stop.id} style={ui.between}>
+                  <Txt kind="labelMd" style={ui.flex}>{index + 1}. {stop.name}</Txt>
+                  <ReorderHandle label={stop.name} move={delta => moveStop(index, delta)}
+                    up={index > 0 ? () => moveStop(index, -1) : undefined}
+                    down={index < stops.length - 1 ? () => moveStop(index, 1) : undefined} />
+                </View>)}
+              </View>}
               {(advanced || stops.length > 1) && <Tap style={[ui.line, ui.row, styles.add]} onPress={() => setPicker(stops.length)}>
                 <Icon name="add" color={c.accentText} size={20} />
                 <Txt kind="labelLg" style={ui.accent}>

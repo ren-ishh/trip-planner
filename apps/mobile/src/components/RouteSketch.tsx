@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import GeographicRoute from './GeographicRoute';
+import { useConnection } from '@/services/connection';
 import { Pressable, ScrollView, View } from 'react-native';
 import type { LatLng } from '@trip/shared';
 import { segmentsFor } from '@/services/journey';
@@ -9,7 +11,8 @@ import { MapCredits } from './DiscoveryStatus';
 import { usePlan } from './TripContext';
 import { Chip, Icon, Tap, Txt, ui } from './Wayfinder';
 
-type Marker = { name: string; location: LatLng };
+type Marker = { name: string; location: LatLng; color?: string };
+const dayColors = [c.accentText,c.success,c.primary,c.onSurfaceMuted];
 const height = 214;
 const inset = 28;
 function project(points: LatLng[], width: number) {
@@ -30,16 +33,21 @@ function project(points: LatLng[], width: number) {
   });
 }
 
-export function RouteSketch({ directions }: { directions: (point: LatLng) => void }) {
+export function RouteSketch({ directions, selectedDay, onDay }: { directions: (point: LatLng) => void; selectedDay?: number; onDay?: (day: number) => void }) {
   const plan = usePlan();
   const { trip, kit } = plan;
   const [width, resize] = useState(320);
-  const [day, choose] = useState(-1);
+  const [localDay, choose] = useState(-1);
+  const day = selectedDay ?? localDay;
+  const connection = useConnection(s => s.status);
+  const [geographic, setGeographic] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
+  const showGeo = geographic && !unavailable && connection === 'Online';
   const [selected, select] = useState(0);
   const schedule = eachDay(trip.startDate, trip.endDate).map((_, index) =>
     dayStops(plan, index)
-      .filter((stop) => !(stop.item.place.source === 'custom' && stop.item.place.approximate))
-      .map((stop) => stop.item.place)
+      .filter((stop) => stop.item.place.source !== 'google' && stop.item.place.source !== 'fixture' && !(stop.item.place.source === 'custom' && stop.item.place.approximate))
+      .map((stop) => ({ ...stop.item.place, color: dayColors[index % dayColors.length] }))
   );
   const cities = [{ name: trip.originName, location: trip.origin }, ...trip.destinations];
   const local = !!schedule[day]?.length;
@@ -56,6 +64,7 @@ export function RouteSketch({ directions }: { directions: (point: LatLng) => voi
   const xy = project([...routes.flat(), ...markers.map((p) => p.location)], width);
   function change(value: number) {
     choose(value);
+    onDay?.(value);
     select(0);
   }
   return (
@@ -80,8 +89,11 @@ export function RouteSketch({ directions }: { directions: (point: LatLng) => voi
           )}
         </ScrollView>
       )}
-      <View style={ui.card}>
-        <View
+      <View style={[ui.card]}>
+        {showGeo ? <GeographicRoute
+          key={day + ':' + JSON.stringify([markers,routes])}
+          markers={markers} paths={routes} active={active} select={select} height={height}
+          failure={() => setUnavailable(true)} /> : <View
           style={{ height, backgroundColor: c.sand, overflow: 'hidden' }}
           onLayout={(e) => resize(e.nativeEvent.layout.width)}
         >
@@ -161,7 +173,7 @@ export function RouteSketch({ directions }: { directions: (point: LatLng) => voi
                   width: 32,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: i === active ? c.primary : c.accentText,
+                  backgroundColor: i === active ? c.primary : m.color ?? c.accentText,
                 }}
               >
                 <Txt kind="labelMd" style={{ color: c.surface }}>
@@ -170,7 +182,7 @@ export function RouteSketch({ directions }: { directions: (point: LatLng) => voi
               </Pressable>
             );
           })}
-        </View>
+        </View>}
         <View style={[ui.row, { paddingHorizontal: 10, paddingVertical: 6 }]}>
           <Tap
             style={{ alignItems: 'center' }}
@@ -194,13 +206,20 @@ export function RouteSketch({ directions }: { directions: (point: LatLng) => voi
           </Tap>
         </View>
       </View>
+      <View style={ui.between}>
+        <Txt kind="labelSm" style={ui.flex}>{showGeo ? 'Geographic map · route estimates' : 'Offline route sketch'}</Txt>
+        <Tap onPress={()=>{setGeographic(!showGeo);setUnavailable(false);}} accessibilityLabel={showGeo?'Use offline sketch':'Try geographic map'}>
+          <Txt kind="labelMd" style={ui.accent}>{showGeo?'Offline sketch':'Try map'}</Txt>
+        </Tap>
+      </View>
       <Txt kind="labelSm">
         {road
           ? 'Saved road shapes and straight-line connections.'
-          : 'Offline sketch · Straight lines between stops.'}{' '}
+          : 'Straight lines between stops (not turn-by-turn navigation).'}{' '}
         Tap a number to select it.
       </Txt>
       {(road || local) && <MapCredits />}
+      {showGeo && <Txt kind="labelSm" style={ui.muted}>OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors</Txt>}
     </View>
   );
 }

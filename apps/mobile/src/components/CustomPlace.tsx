@@ -1,4 +1,5 @@
 import { mapsPin } from '@/services/mapsLink';
+import { resolveMapsPin, shortMapsLink } from '@/services/resolveMapsLink';
 import { useState } from 'react';
 import { randomUUID } from 'expo-crypto';
 import { View } from 'react-native';
@@ -21,8 +22,12 @@ export function CustomPlace({
 }) {
   const { trip } = usePlan();
   const { select, error, busy } = useTripStore();
-  const link = /^https?:/i.test(initial.trim());
+  const shortLink = shortMapsLink(initial);
+  const link = /^https?:/i.test(initial.trim()) || !!shortLink;
   const pin = link ? mapsPin(initial) : null;
+  const [resolved, setResolved] = useState(!!pin);
+  const [resolving, setResolving] = useState(false);
+  const [linkError, setLinkError] = useState('');
   const [name, setName] = useState(link ? (pin?.name ?? '') : initial);
   const [minutes, setMinutes] = useState('60');
   const [destination, setDestination] = useState(
@@ -34,6 +39,13 @@ export function CustomPlace({
   const badPoint = !!(lat.trim() || lng.trim()) && !point;
   const duration = Number(minutes);
   const invalidTime = !Number.isInteger(duration) || duration < 10 || duration > 1440;
+  async function expandLink() {
+    if(resolving)return;
+    setResolving(true);setLinkError('');
+    try{const p=await resolveMapsPin(initial);setName(p.name);setLat(String(p.lat));setLng(String(p.lng));setResolved(true);}
+    catch(e){setLinkError(e instanceof Error?e.message:'Could not expand link.');}
+    finally{setResolving(false);}
+  }
   async function add() {
     const saved = await select(trip.id, destination.id, {
       id: 'custom:' + randomUUID(),
@@ -56,12 +68,14 @@ export function CustomPlace({
   return (
     <Sheet title="Add custom place" close={close}>
       {link && (
-        <Txt kind="bodySm" style={pin ? ui.sage : ui.accent}>
-          {pin
+        <Txt kind="bodySm" style={resolved ? ui.sage : ui.accent}>
+          {resolved
             ? 'Google Maps pin found. Check the name and destination before adding.'
-            : 'No pin found. Paste a full Google Maps link with coordinates in Places, or enter a name and coordinates here.'}
+            : 'No pin found yet. Expand your short link, or enter the exact coordinates.'}
         </Txt>
       )}
+      {!!shortLink && !resolved && <ActionButton secondary label="Expand Google Maps link" loading={resolving} onPress={()=>void expandLink()} />}
+      {!!linkError && <Txt kind="bodySm" style={ui.accent}>{linkError}</Txt>}
       <Field
         value={name}
         onChangeText={setName}

@@ -1,4 +1,4 @@
-import { minute, timing, segmentsFor, type Kit } from '../services/journey';
+import { emptyKit, minute, timing, segmentsFor, type Kit } from '../services/journey';
 import {
   optimize,
   travelMinutes,
@@ -175,6 +175,7 @@ function walk(plan: Plan, s: Window, day: number, order: Item[]) {
     const travelMin = travelMinutes(point, place.location, s.avgSpeedKmh);
     const arrival = time + travelMin;
     const pin = plan.kit?.pins?.[id];
+    if (pin && pin.date !== addDays(plan.trip.startDate, day)) break;
     const startMin = earliestStart(
       windowsForDay(place.openingHours, weekday),
       Math.max(arrival, pin?.start ?? 0),
@@ -284,6 +285,7 @@ export function optimizePlan(plan: Plan): Plan {
   return {
     ...plan,
     trip,
+    kit: plan.kit?.orderEdited ? { ...plan.kit, orderEdited: undefined } : plan.kit,
     summary: {
       savedMin: Math.round(Math.max(0, baseline - travel)),
       optimizedTravelMin: travel,
@@ -313,4 +315,63 @@ export function dayStops(plan: Plan, day: number) {
         km: roadKm(ordered[index - 1]?.place.location ?? s.anchor, ordered[index].place.location),
       }));
     });
+}
+
+// Validate exact manual assignments with the same timing logic as Timeline.
+// A failed move leaves the saved plan intact; no silent displacement.
+function validateArrangement(plan: Plan): Plan {
+  const count = dayCount(plan.trip.startDate, plan.trip.endDate);
+  const assigned = plan.items.filter(i => i.dayIndex < count);
+  const checked = new Set<string>();
+  let travel = 0;
+  let baseline = 0;
+  for (const window of availableSegments(plan)) {
+    for (let day = window.offset; day < window.offset + window.days; day++) {
+      const picked = assigned.filter(i => i.dayIndex === day && i.destinationId === window.destination.id);
+      const ordered = picked.slice().sort((a,b) => a.position - b.position);
+      const steps = walk(plan, window, day, ordered);
+      if (steps.length !== ordered.length) {
+        throw new PlanningConflict('Cannot fit ' + ordered[steps.length].place.name + ' on this day. Check travel, opening hours and pinned times.');
+      }
+      ordered.forEach(i => checked.add(i.id));
+      const minutes = (order: Item[]) => pathTravelMinutes(window.anchor, order.map(i => i.place.location), window.avgSpeedKmh);
+      travel += minutes(ordered);
+      baseline += minutes(picked);
+    }
+  }
+  const omitted = assigned.find(i => !checked.has(i.id));
+  if (omitted) throw new PlanningConflict(omitted.place.name + ' cannot fit on its selected day. Preview or move it to another day.');
+  if (Object.keys(plan.kit?.pins ?? {}).some(id => !checked.has(id))) throw new PlanningConflict('A pinned visit would be displaced. Unpin it or keep the existing route.');
+  return { ...plan, summary: { optimizedTravelMin: travel, unoptimizedTravelMin: baseline, savedMin: Math.round(Math.max(0, baseline - travel)) } };
+}
+
+export function recalculatePlan(plan: Plan): Plan {
+  return plan.kit?.orderEdited ? validateArrangement(plan) : optimizePlan(plan);
+}
+
+export function moveVisit(plan: Plan, itemId: string, day: number, position: number): Plan {
+  if (!plan.summary) throw new PlanningConflict('Generate an itinerary first.');
+  const total = dayCount(plan.trip.startDate, plan.trip.endDate);
+  const item = plan.items.find(i => i.id === itemId);
+  if (!item || !Number.isInteger(day) || day < 0 || day >= total || !Number.isInteger(position)) throw new PlanningConflict('Choose a scheduled day and visit.');
+  if (plan.kit?.pins?.[itemId] || item.visited) throw new PlanningConflict('Pinned or completed visits cannot be moved.');
+  // Do not move visits between destination stays or travel-only days.
+  const allowed = availableSegments(plan).find(s => s.destination.id === item.destinationId && day >= s.offset && day < s.offset + s.days);
+  if (!allowed) throw new PlanningConflict('Choose a day spent at ' + plan.trip.destinations.find(d => d.id === item.destinationId)?.name + '.');
+  const target = plan.items.filter(i => i.dayIndex === day && i.destinationId === item.destinationId && i.id !== itemId).sort((a,b) => a.position-b.position);
+  target.splice(Math.max(0, Math.min(position,target.length)), 0, { ...item, dayIndex: day });
+  const remapped = new Map(target.map((i,p) => [i.id, { ...i, position: p, updatedAt: plan.trip.updatedAt }]));
+  // Re-number all destination groups on each affected day in existing route order.
+  const affected = new Set([item.dayIndex, day]);
+  let items = plan.items.map(i => remapped.get(i.id) ?? i);
+  for (const d of affected) {
+    let index = 0;
+    const positions = new Map<string, number>();
+    for (const destination of plan.trip.destinations) {
+      const ordered = items.filter(i => i.dayIndex === d && i.destinationId === destination.id).sort((a,b) => a.position-b.position);
+      for (const i of ordered) positions.set(i.id,index++);
+    }
+    items = items.map(i => positions.has(i.id) ? { ...i, position: positions.get(i.id)!, updatedAt: plan.trip.updatedAt } : i);
+  }
+  return validateArrangement({ ...plan, items, kit: { ...(plan.kit ?? emptyKit()), orderEdited: true } });
 }

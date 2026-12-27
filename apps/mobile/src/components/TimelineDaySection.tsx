@@ -2,6 +2,8 @@ import { distanceLabel, usePreferences } from '@/services/preferences';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Alert } from '@/services/dialog';
+import { directionsLink } from '@/services/itinerary';
+import { openLink } from './TravelEditor';
 import { checkOpening, fmtMin } from '@trip/optimizer';
 import { dayStops, type Item } from '@/store/plan';
 import { useTripStore } from '@/store/tripStore';
@@ -39,12 +41,14 @@ export function TimelineDaySection({
   stops,
   date,
   edit,
+  move,
   before,
 }: {
   before?: (index: number) => ReactNode;
   stops: ReturnType<typeof dayStops>;
   date: string;
   edit: (id: string) => void;
+  move?: (id: string) => void;
 }) {
   const { trip, kit } = usePlan();
   const editKit = useTripStore((s) => s.editKit);
@@ -140,6 +144,14 @@ export function TimelineDaySection({
                       {pin ? 'Pinned · Unpin' : 'Pin at ' + fmtMin(startMin)}
                     </Txt>
                   </Tap>
+                  <View style={[ui.wrap, ui.line, { alignItems: 'center' }]}>
+                    {!estimate && <Tap accessibilityLabel={'Directions to ' + place.name} onPress={() => openLink(directionsLink(place.location))}>
+                      <Txt kind="labelMd" style={ui.accent}>Directions ↗</Txt>
+                    </Tap>}
+                    {!pin && !visited && move && <Tap accessibilityLabel={'Move ' + place.name} onPress={() => move(item.id)}>
+                      <Txt kind="labelMd" style={ui.accent}>Move</Txt>
+                    </Tap>}
+                  </View>
                   <View style={[ui.between, ui.line]}>
                     <Tap
                       accessibilityRole="checkbox"

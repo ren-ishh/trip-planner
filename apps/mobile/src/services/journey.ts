@@ -53,6 +53,8 @@ const suggestedLegSchema = z.object({
   roadMinutes: z.number().positive().optional(), roadKm: z.number().positive().optional(),
 });
 export const kitSchema = z.object({
+  // Local-only manual arrangement marker; no shared API/schema change.
+  orderEdited: z.literal(true).optional(),
   quickPlan: z.object({
     suggestions: z.record(z.string(), suggestedLegSchema),
     returning: suggestedLegSchema.optional(), roundTrip: z.boolean(),

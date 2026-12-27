@@ -8,8 +8,10 @@ Development base: `http://10.0.2.2:5173` (Android emulator); production uses the
 |---|---|
 | GET /health | { ok: true } |
 | GET /cities?q= | 3–100 characters; mapped settlements, schools, stations, addresses and POIs. { cities: [{ name, region, location: LatLng, source: "osm" }] } (max 8). |
-| GET /places/search?q=&lat=&lng= | Validated coordinates and 1–100 character query; `PlacesResponse`. |
+| GET /places/search?q=&lat=&lng=&kind= | Validated coordinates and 1–100 character query and optional stay/meal/nature kind; `PlacesResponse`. |
 | GET /places/top?city=&lat=&lng=&kind= | Optional kind: stay, meal, nature; `PlacesResponse`. OSM/Geoapify provider cache and attribution. Explicit fixture mode only. |
+| POST /maps-link | Explicit short Google Maps URL; max three restricted redirects, returns { url } only for an approved long Maps link. No final HTML fetch, no arbitrary hosts, no cache. Client requires explicit pin coordinates. |
+| GET /map/* | Restricted public OpenFreeMap style, TileJSON, vector/raster tiles, fonts and sprites; only allowlisted paths; bounded zoom and separate rate budget. No bulk downloads; offline route sketch fallback. |
 | GET /roads?lat=&lng=&toLat=&toLng= | { km, minutes, points: LatLng[2..150], tolls: boolean/null }; road shape and approximate travel duration, not a current traffic guarantee. |
 | GET /google-places/search?q=&pageToken= | Online-only provider-specific results: place identity, address, category, attribution, Maps URI and optional photo metadata; nextPageToken. No long-term cache or Google pins on a third-party map. Disabled without configured key. |
 | GET /google-places/photo?ref= | Restricted resource format and approved upstream image hosts; streamed photo with no-store headers. No Google key in client. |

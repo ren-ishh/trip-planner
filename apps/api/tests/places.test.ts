@@ -239,3 +239,9 @@ test('an exact settlement can be returned when its district is missing from the 
   const data=await (await app.request('/cities?q=Devala%20Nilgiris', {}, env)).json()
   expect(data.cities.map((p: {name:string}) => p.name)).toEqual(['Devala'])
 })
+
+test('named hotel search keeps accommodation kind in validated provider query', async () => {
+  const { PlaceSearchQuery } = await import('../src/index');
+  expect(PlaceSearchQuery.parse({q:'hotel',lat:'31.1',lng:'77.1',kind:'stay'}).kind).toBe('stay');
+  expect(PlaceSearchQuery.safeParse({q:'test',lat:'31.1',lng:'77.1',kind:'unknown'}).success).toBe(false);
+});
