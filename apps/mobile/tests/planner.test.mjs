@@ -634,3 +634,22 @@ test('twenty selected visits can be reviewed, applied, reopened and confirmed wi
   expect(plans[0].summary).toEqual(planned.summary);
   expect(plans[0].kit.tasks.length).toBeGreaterThan(0);
 });
+
+test('local boarding and arrival map points survive restart without entering cloud backups', async () => {
+  const { segmentsFor, blankLeg } = await import('../src/services/journey');
+  const { trip } = latest();
+  const segment = segmentsFor(trip)[0];
+  const transfer = {
+    mode: 'bus', boarding: { name: 'PRIVATE-MAPPED-BOARDING-POINT', location: segment.from.location },
+    alighting: { name: 'PRIVATE-ARRIVAL-POINT' }, searchFrom: 'Delhi', searchTo: 'Jaipur',
+  };
+  expect(await state().editKit(trip.id, (kit) => ({
+    ...kit, legs: { ...kit.legs, [segment.id]: { ...blankLeg(), mode: 'bus', departure: '22:00', arrival: '06:00' } },
+    transferPoints: { [segment.id]: transfer },
+  }))).toBe(true);
+  const saved = (await readPlans(await getCurrentUserId())).plans[0];
+  expect(saved.kit.transferPoints[segment.id]).toEqual(transfer);
+  const { writes } = await connect();
+  expect(JSON.stringify(writes)).not.toContain('PRIVATE-MAPPED-BOARDING-POINT');
+  expect(JSON.stringify(writes)).not.toContain('PRIVATE-ARRIVAL-POINT');
+});

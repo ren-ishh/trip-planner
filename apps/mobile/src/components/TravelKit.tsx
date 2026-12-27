@@ -14,10 +14,13 @@ import {
   timing,
   blankLeg,
   booking,
+  serviceSearch,
+  mapRoute,
   drive,
   modes,
   segmentsFor,
   type Segment,
+  type Leg,
 } from '@/services/journey';
 import { directionsLink } from '@/services/itinerary';
 import { colors } from '@/theme/tokens';
@@ -26,17 +29,21 @@ import { ActionButton } from './ActionButton';
 import { MapCredits } from './DiscoveryStatus';
 import { Tickets } from './Tickets';
 import { NearbyEditor, openLink, TransportEditor } from './TravelEditor';
+import { TransferRoute } from './TransferRoute';
 import { usePlan } from './TripContext';
 import { Chip, Field, Icon, IconButton, Tap, Txt, ui } from './Wayfinder';
 
 const card = [ui.card, { paddingHorizontal: 16, paddingTop: 14, gap: 8 }];
 type Editor = 'leg' | 'meal' | 'stay';
 type Scope = 'transport' | 'stays';
-function Journey({ s, show, scope }: { scope?: Scope; s: Segment; show: (kind: Editor) => void }) {
+function Journey({ s, show, scope, index, total }: { scope?: Scope; s: Segment; show: (kind: Editor, mode?: Leg['mode']) => void; index: number; total: number }) {
   const { trip, kit } = usePlan();
   const edit = useTripStore((state) => state.editKit);
   const leg = kit?.legs[s.id];
   const stay = kit?.stays[s.to.id];
+  const transfer = kit?.transferPoints?.[s.id];
+  const matchingTransfer = transfer?.mode === leg?.mode ? transfer : undefined;
+  const bookingRecord = kit?.bookings?.['leg/' + s.id];
   const car = leg?.mode === 'own_vehicle' && drive(s, leg);
   const info = leg && timing(s, leg);
   const nights = info?.nights ?? s.to.nights;
@@ -51,10 +58,11 @@ function Journey({ s, show, scope }: { scope?: Scope; s: Segment; show: (kind: E
           void edit(trip.id, (k) => {
             const legs = { ...k.legs },
               stays = { ...k.stays };
+            const transferPoints = { ...k.transferPoints };
             if (kind === 'stay') delete stays[s.to.id];
-            if (kind === 'leg') delete legs[s.id];
+            if (kind === 'leg') { delete legs[s.id]; delete transferPoints[s.id]; }
             if (kind === 'meal') legs[s.id] = { ...legs[s.id], meal: undefined };
-            return { ...k, legs, stays };
+            return { ...k, legs, stays, transferPoints };
           }),
       },
     ]);
@@ -80,7 +88,7 @@ function Journey({ s, show, scope }: { scope?: Scope; s: Segment; show: (kind: E
   }
   return (
     <View style={{ gap: 12 }}>
-      <View style={[ui.card, { height: 130 }]}>
+      {scope !== "transport" && <View style={[ui.card, { height: 130 }]}>
         <Image source={cover(s.to.name)} style={{ width: '100%', height: '100%' }} />
         <View
           style={{
@@ -98,10 +106,15 @@ function Journey({ s, show, scope }: { scope?: Scope; s: Segment; show: (kind: E
           </Txt>
           <Txt kind="titleMd">{s.to.name}</Txt>
         </View>
-      </View>
+      </View>}
       {scope !== 'stays' && (
-        <View style={card}>
-          {entry('leg', title, !!leg)}
+        <View style={[card, { paddingBottom: 14, gap: 12 }]}>
+          <View style={ui.between}>
+            <Txt kind="labelMd" style={ui.accent}>Leg {index + 1} of {total}</Txt>
+            <Txt kind="labelSm" style={leg ? ui.sage : ui.accent}>{leg ? 'Journey planned' : 'Choose transport'}</Txt>
+          </View>
+          <TransferRoute segment={s} leg={leg} points={matchingTransfer} />
+          {leg && entry('leg', 'Edit journey', true)}
           {leg ? (
             <>
               <Txt kind="labelLg">
@@ -116,22 +129,33 @@ function Journey({ s, show, scope }: { scope?: Scope; s: Segment; show: (kind: E
                 </Txt>
               )}
               {!car && <TravelTime s={s} leg={leg} />}
+              {!car && !matchingTransfer && <Txt kind="bodySm" style={ui.accent}>Add a boarding station and arrival point to complete this leg.</Txt>}
               {car && leg.road && <MapCredits />}
               <ActionButton
                 secondary
-                label={car ? 'Open driving directions' : 'Check booking options'}
+                label={car ? 'Open driving directions' : !matchingTransfer ? 'Complete boarding details' : bookingRecord ? 'Open live booking options' : 'Prepare booking details'}
                 end="arrow_forward"
                 onPress={async () => {
                   if (leg.mode === 'own_vehicle') openLink(booking('road', s, leg));
-                  else if (await edit(trip.id, (k) => beginBooking(k, s, 'leg', leg)))
-                    openLink(booking(leg.mode, s, leg));
+                  else if (!matchingTransfer) show('leg', leg.mode);
+                  else if (bookingRecord) openLink(serviceSearch(s, leg, matchingTransfer));
+                  else await edit(trip.id, (k) => beginBooking(k, s, 'leg', leg));
                 }}
               />
             </>
           ) : (
-            <Txt kind="bodySm">Choose drive, train, flight or bus.</Txt>
+            <View style={{ gap: 8 }}>
+              <Txt kind="titleMd">How will you travel?</Txt>
+              <Txt kind="bodySm">Choose your mode first, then check the route and times.</Txt>
+              <View style={[ui.wrap, { rowGap: 6 }]}>
+                {(['train', 'bus', 'own_vehicle', 'flight'] as const).map((mode) => (
+                  <ActionButton key={mode} secondary label={modes[mode]} onPress={() => show('leg', mode)} />
+                ))}
+              </View>
+              <ActionButton secondary label="Check route in Maps" icon="near_me" onPress={() => openLink(mapRoute(s.from, s.to))} />
+            </View>
           )}
-          <Tickets parent={'leg/' + s.id} label={title} />
+          {(leg || kit?.tickets.some((t) => t.parent === 'leg/' + s.id)) && <Tickets parent={'leg/' + s.id} label={title} />}
         </View>
       )}
       {scope !== 'stays' && car && (
@@ -345,14 +369,16 @@ export function Checklist() {
 }
 
 export function TravelKit({ scope }: { scope?: Scope } = {}) {
-  const { trip } = usePlan();
+  const { trip, kit } = usePlan();
+  const route = segmentsFor(trip);
+  const planned = route.filter((s) => !!kit?.legs[s.id]).length;
   const { section } = useLocalSearchParams<{ section?: string }>();
   // Route parameters are the source of truth so a deep link from Timeline
   // or Group readiness works even after this tab has already been mounted.
   const active = !scope && section && ['Bookings', 'Checklist', 'Vault', 'Group'].includes(section)
     ? section : 'Bookings';
   const setActive = (next: string) => router.setParams({ section: next });
-  const [editor, setEditor] = useState<{ s: Segment; kind: Editor }>();
+  const [editor, setEditor] = useState<{ s: Segment; kind: Editor; initialMode?: Leg['mode'] }>();
   const [parent, details] = useState<string>();
   const close = () => setEditor(undefined);
   return (
@@ -365,7 +391,7 @@ export function TravelKit({ scope }: { scope?: Scope } = {}) {
             contentContainerStyle={{ paddingHorizontal: 20, gap: 6 }}
           >
             {['Bookings', 'Checklist', 'Vault', 'Group'].map((t) => (
-              <Chip key={t} active={active === t} label={t} onPress={() => setActive(t)} />
+              <Chip key={t} active={active === t} label={t === 'Bookings' ? 'Travel route' : t} onPress={() => setActive(t)} />
             ))}
           </ScrollView>
         </View>
@@ -382,16 +408,30 @@ export function TravelKit({ scope }: { scope?: Scope } = {}) {
                 ? 'Transport'
                 : scope === 'stays'
                   ? 'Stays'
-                  : 'Journeys & stays'}
+                  : 'Travel to your destinations'}
             </Txt>
-            <BookingTray scope={scope} show={details} />
-            {segmentsFor(trip).map((s) => (
-              <Journey scope={scope} key={s.id} s={s} show={(kind) => setEditor({ s, kind })} />
+            {scope !== 'stays' && (
+              <View style={[ui.card, { padding: 14, gap: 8 }]}>
+                <Txt kind="titleMd">Your travel route</Txt>
+                <Txt>{[trip.originName, ...trip.destinations.map((d) => d.name)].join(' → ')}</Txt>
+                <Txt kind="bodySm">{planned} of {route.length} journeys saved. Plan each leg in order.</Txt>
+                <ActionButton secondary label="Edit route or add interchange" onPress={() => router.push({ pathname: "/trip/new", params: { edit: trip.id } })} />
+                <Txt kind="bodySm">No direct train or bus? Add a transfer town as another stop (day visit / zero nights if appropriate).</Txt>
+                <Txt kind="bodySm">Mapped stations and reference times are planning aids. Check the operator for live schedules, seats and fares.</Txt>
+              </View>
+            )}
+            <BookingTray scope={scope ?? 'transport'} show={details} />
+            {route.map((s, index) => (
+              <Journey scope={scope ?? 'transport'} key={s.id} s={s} index={index} total={route.length}
+                show={(kind, initialMode) => setEditor({ s, kind, initialMode })} />
             ))}
             <Txt kind="bodySm">
               Booking sites open separately. Confirmations and payments happen there.
             </Txt>
-            {!scope && <ActionButton secondary label="Continue to preparation checklist" end="arrow_forward" onPress={() => setActive('Checklist')} />}
+            {!scope && <>
+              <ActionButton secondary label="Plan accommodation in Stays" end="arrow_forward" onPress={() => router.navigate({ pathname: '/trip/[id]/stays', params: { id: trip.id } })} />
+              <ActionButton secondary label="Continue to preparation checklist" end="arrow_forward" onPress={() => setActive('Checklist')} />
+            </>}
           </>
         )}
         {active === 'Checklist' && <Checklist />}
@@ -415,7 +455,7 @@ export function TravelKit({ scope }: { scope?: Scope } = {}) {
       {parent && <BookingDetails parent={parent} close={() => details(undefined)} />}
       {editor &&
         (editor.kind === 'leg' ? (
-          <TransportEditor s={editor.s} close={close} />
+          <TransportEditor s={editor.s} close={close} initialMode={editor.initialMode} />
         ) : (
           <NearbyEditor s={editor.s} kind={editor.kind} close={close} />
         ))}

@@ -51,3 +51,40 @@ test('overnight transfer accounts for both buffers and drops the night in transi
     ready: 1465,
   });
 });
+
+test('transit steps use selected map points and never invent an arrival time', async () => {
+  const { transferRoute, mapRoute, serviceSearch } = await import('../src/services/journey');
+  const segment = { ...leg, date: '2026-12-19' };
+  const service = { ...blankLeg(), mode: 'bus', departure: '22:00', arrival: '06:00' };
+  const points = {
+    mode: 'bus', boarding: { name: 'Example mapped bus stand', location: { lat: 26.92, lng: 75.78 } },
+    alighting: { name: 'Example arrival terminal' }, searchFrom: 'Jaipur', searchTo: 'Delhi',
+  };
+  const steps = transferRoute(segment, service, points);
+  expect(steps).toHaveLength(3);
+  expect(new URL(steps[0].url).searchParams.get('destination')).toBe('26.92,75.78');
+  expect(steps[1].time).toBe('22:00 → 06:00 (+1 day)');
+  expect(new URL(steps[2].url).searchParams.get('origin')).toBe('Example arrival terminal, Delhi');
+  expect(transferRoute(segment, { ...service, arrival: undefined }, points)[1].time).toContain('arrival unknown');
+  expect(transferRoute(segment, { ...service, mode: 'train' }, points)).toEqual([]);
+  expect(new URL(serviceSearch(segment, service, points)).pathname).toBe('/bus-tickets/jaipur-to-delhi');
+  expect(new URL(mapRoute(segment.from, segment.to, 'transit')).searchParams.get('travelmode')).toBe('transit');
+});
+
+test('mapped terminal suggestions exclude food courts and post offices', async () => {
+  const { isTransportPoint } = await import('../src/services/transportPoints');
+  expect(isTransportPoint('ISBT Shimla (New Bus Stand)', 'bus')).toBe(true);
+  expect(isTransportPoint('Sub Post Office Shimla Bus Stand', 'bus')).toBe(false);
+  expect(isTransportPoint('Jalandhar Bus Stand Food Court', 'bus')).toBe(false);
+  expect(isTransportPoint('Phagwara Junction', 'train')).toBe(true);
+});
+
+test('a midnight train boarding buffer wraps to the previous day instead of a negative clock', async () => {
+  const { timing, clock } = await import('../src/services/journey');
+  const train = { ...blankLeg(), mode: 'train', departure: '00:10', arrival: undefined };
+  const info = timing({ ...leg, to: { ...leg.to, nights: 2 } }, train);
+  expect(info.leave).toBe(-20);
+  expect(clock(info.leave)).toBe('23:40');
+  expect(info.arrival).toBeNull();
+  expect(info.total).toBeNull();
+});
