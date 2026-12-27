@@ -3,10 +3,11 @@ import { Alert, Share, Switch, View } from 'react-native';
 import { invitation, syncGroup, useGroups } from '@/services/group';
 import { ActionButton } from './ActionButton';
 import { GroupBudgetCheck } from './GroupBudgetCheck';
+import { GroupReadiness } from './GroupReadiness';
 import { usePlan } from './TripContext';
 import { Txt, ui } from './Wayfinder';
 
-export function GroupPanel() {
+export function GroupPanel({ openBookings, openChecklist }: { openBookings: () => void; openChecklist: () => void }) {
   const { trip, kit, items } = usePlan();
   const { id } = trip;
   const group = useGroups((s) => s[id]);
@@ -31,6 +32,7 @@ export function GroupPanel() {
     );
   return (
     <>
+      <GroupReadiness openBookings={openBookings} openChecklist={openChecklist} />
       <GroupBudgetCheck
         key={id}
         totalTravelers={trip.travelers.adults + trip.travelers.children + trip.travelers.seniors}

@@ -45,6 +45,7 @@ Choose **one row per branch**. Paths below are relative to `apps/mobile/src` unl
 | Vault empty state | `app/(tabs)/vault.tsx` | Explain where to attach a first ticket and how to find it again. Preserve the trip filter. |
 | Map legend | `app/trip/[id]/map.tsx` | Explain numbered stops and estimated distances without implying live navigation. |
 | Checklist accessibility | `components/TravelKit.tsx` | Screen readers announce the task, checked state and remove action separately. Verify large text. |
+| Group readiness | `components/GroupReadiness.tsx`, `components/GroupPanel.tsx`, `components/TravelKit.tsx`, `services/groupReadiness.ts` | Surface saved trip gaps for visits, transport, stays, booking records and preparation tasks; shortcut to relevant editor; never imply live verification or share private data. |
 | Group budget check | `components/GroupBudgetCheck.tsx`, `components/GroupPanel.tsx`, `services/groupBudget.ts` | Compare two manually entered INR quotes, exact per-friend shares, optional cap and fixed-quote dropout scenario. No saved expenses, booking, sync or new dependencies; explicit share only. |
 | Search link tests | `apps/mobile/tests/mapsLink.test.mjs` from repo root | Add tests for encoded spaces, negative coordinates, missing longitude and deceptive hosts. No network calls. |
 | Manual regression notes | `docs/` from repo root | Record steps, expected results and local Android screenshots for a sample trip. Remove personal data. |
