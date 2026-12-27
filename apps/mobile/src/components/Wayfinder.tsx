@@ -198,11 +198,13 @@ export function Sheet({
   close,
   children,
   fullHeight = false,
+  footer,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   fullHeight?: boolean;
+  footer?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   useEffect(() => {
@@ -228,9 +230,10 @@ export function Sheet({
           </Txt>
           <IconButton plain name="close" label="Close" onPress={close} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={styles.sheetBody}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1, minHeight: 0, ...(footer && fullHeight && Platform.OS === 'web' ? { flex: 1 } : {}) }} contentContainerStyle={styles.sheetBody}>
           {children}
         </ScrollView>
+        {footer && <View style={[ui.line, { flexShrink: 0, paddingTop: 12, gap: 8 }]}>{footer}</View>}
       </View>
     </KeyboardAvoidingView>
   );

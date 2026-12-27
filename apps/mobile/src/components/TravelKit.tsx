@@ -1,6 +1,6 @@
 import { BookingDetails, BookingTray, TravelTime } from './BookingDetails';
 import { Distance } from '@/components/Distance';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { cover } from './Photo';
 import { GroupPanel } from './GroupPanel';
 import { OfflinePack } from './OfflinePack';
@@ -347,9 +347,11 @@ export function Checklist() {
 export function TravelKit({ scope }: { scope?: Scope } = {}) {
   const { trip } = usePlan();
   const { section } = useLocalSearchParams<{ section?: string }>();
-  const [active, setActive] = useState(
-    !scope && section && ['Checklist', 'Vault', 'Group'].includes(section) ? section : 'Bookings',
-  );
+  // Route parameters are the source of truth so a deep link from Timeline
+  // or Group readiness works even after this tab has already been mounted.
+  const active = !scope && section && ['Bookings', 'Checklist', 'Vault', 'Group'].includes(section)
+    ? section : 'Bookings';
+  const setActive = (next: string) => router.setParams({ section: next });
   const [editor, setEditor] = useState<{ s: Segment; kind: Editor }>();
   const [parent, details] = useState<string>();
   const close = () => setEditor(undefined);
@@ -389,6 +391,7 @@ export function TravelKit({ scope }: { scope?: Scope } = {}) {
             <Txt kind="bodySm">
               Booking sites open separately. Confirmations and payments happen there.
             </Txt>
+            {!scope && <ActionButton secondary label="Continue to preparation checklist" end="arrow_forward" onPress={() => setActive('Checklist')} />}
           </>
         )}
         {active === 'Checklist' && <Checklist />}

@@ -598,3 +598,39 @@ test('private notes and coordinates are available offline without leaking into s
     'Private'
   );
 });
+
+test('twenty selected visits can be reviewed, applied, reopened and confirmed without losing selections', async () => {
+  const { trip } = latest();
+  // Explicit synthetic places use provider-shaped data; no live API reads.
+  const choices = trip.destinations.flatMap((destination, index) =>
+    Array.from({ length: 10 }, (_, i) => ({
+      destination,
+      place: {
+        id: 'test-visit-' + index + '-' + i,
+        name: 'Synthetic visit ' + index + '-' + i,
+        source: 'fixture',
+        location: { lat: destination.location.lat + i * 0.0001, lng: destination.location.lng },
+        durationMin: 30, rating: null, ratingCount: null, openingHours: null,
+        photoRef: null, category: 'museum',
+      },
+    }))
+  );
+  for (const { destination, place } of choices)
+    expect(await state().select(trip.id, destination.id, place)).toBe(true);
+  const reviewed = latest();
+  expect(reviewed.items).toHaveLength(20);
+  expect(reviewed.summary).toBeNull();
+  expect(await state().optimize(trip.id, reviewed)).toBe(true);
+  const planned = latest();
+  expect(planned.summary).not.toBeNull();
+  expect(planned.items).toHaveLength(20);
+  const scheduled = Array.from({ length: 5 }, (_, day) => dayStops(planned, day)).flat();
+  expect(new Set(scheduled.map((visit) => visit.id)).size).toBe(20);
+  expect(await state().setStatus(trip.id, 'confirmed')).toBe(true);
+  const { plans, unreadable } = await readPlans(await getCurrentUserId());
+  expect(unreadable).toBe(false);
+  expect(plans[0].trip.status).toBe('confirmed');
+  expect(plans[0].items.map((item) => item.id)).toEqual(planned.items.map((item) => item.id));
+  expect(plans[0].summary).toEqual(planned.summary);
+  expect(plans[0].kit.tasks.length).toBeGreaterThan(0);
+});
