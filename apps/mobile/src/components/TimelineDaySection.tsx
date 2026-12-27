@@ -1,6 +1,7 @@
 import { distanceLabel, usePreferences } from '@/services/preferences';
 import type { ReactNode } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Alert } from '@/services/dialog';
 import { checkOpening, fmtMin } from '@trip/optimizer';
 import { dayStops, type Item } from '@/store/plan';
 import { useTripStore } from '@/store/tripStore';

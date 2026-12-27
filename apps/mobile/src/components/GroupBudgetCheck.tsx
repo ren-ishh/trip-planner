@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Alert, Share, View } from 'react-native';
+import { View } from 'react-native';
+import { Alert } from '@/services/dialog';
+import { shareText } from '@/services/shareText';
 import {
   compareBudgets,
   evaluateBudget,
@@ -147,7 +149,7 @@ export function GroupBudgetCheck({ totalTravelers }: { totalTravelers: number })
       'Manually entered estimates. Dropout scenario assumes quoted rates remain unchanged. No booking or payment made.',
     ];
     try {
-      await Share.share({ message: lines.join('\n\n') });
+      await shareText(lines.join('\n\n'));
     } catch {
       Alert.alert('Couldn’t share this estimate.');
     }

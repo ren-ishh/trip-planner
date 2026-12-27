@@ -3,7 +3,9 @@ import { RouteSketch } from '@/components/RouteSketch';
 import { haversineKm } from '@trip/optimizer';
 import { router } from 'expo-router';
 import { directionsLink, itineraryText } from '@/services/itinerary';
-import { Alert, Linking, Share, ScrollView, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
+import { Alert } from '@/services/dialog';
+import { shareText } from '@/services/shareText';
 import { ActionButton } from '@/components/ActionButton';
 import { usePlan } from '@/components/TripContext';
 import { Icon, Tap, Txt, ui } from '@/components/Wayfinder';
@@ -32,7 +34,7 @@ export default function RouteOverview() {
           style={ui.row}
           accessibilityLabel="Share itinerary"
           onPress={() =>
-            void Share.share({ message: itineraryText(plan) }).catch(() =>
+            void shareText(itineraryText(plan)).catch(() =>
               Alert.alert('Could not open sharing.')
             )
           }

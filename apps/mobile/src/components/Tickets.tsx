@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   ScrollView,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Alert } from '@/services/dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ticket } from '@/services/journey';
 import { available, discardTickets, importTicket, renderPdf, ticketFile } from '@/services/vault';

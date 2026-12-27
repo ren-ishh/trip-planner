@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
+import { Alert } from '@/services/dialog';
 import { HHMM } from '@trip/shared';
 import { blankLeg, clock, segmentsFor, timing, type Leg, type Segment } from '@/services/journey';
 import { useTripStore } from '@/store/tripStore';

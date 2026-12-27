@@ -1,0 +1,61 @@
+import { createHash } from 'node:crypto';
+import { copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
+import { resolve, relative } from 'node:path';
+
+const dist = resolve('dist');
+const entry = resolve(dist, 'index.html');
+const logo = resolve('assets/images/wayfinder.png');
+const icon = 'wayfinder-icon.png';
+await copyFile(logo, resolve(dist, icon));
+const manifest = {
+  name: 'Wayfinder', short_name: 'Wayfinder', start_url: '/', scope: '/',
+  display: 'standalone', background_color: '#FAF8F5', theme_color: '#161514',
+  icons: [{ src: '/' + icon, sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
+};
+await writeFile(resolve(dist, 'manifest.webmanifest'), JSON.stringify(manifest));
+const html = await readFile(entry, 'utf8');
+await writeFile(entry, html.replace('</head>', '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#161514"><link rel="apple-touch-icon" href="/wayfinder-icon.png"></head>').replace('</body>', '<script src="/register-sw.js" defer></script></body>'));
+const registration = "if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});\n";
+await writeFile(resolve(dist, 'register-sw.js'), registration);
+
+async function list(directory) {
+  const files = await readdir(directory, { withFileTypes: true });
+  return (await Promise.all(files.map(async (file) => file.isDirectory()
+    ? list(resolve(directory, file.name)) : [resolve(directory, file.name)]))).flat();
+}
+const publicPaths = (await list(dist))
+  .map(file => '/' + relative(dist, file).replaceAll('\\', '/'))
+  .filter(path => /^\/(assets\/|_expo\/static\/)/.test(path) ||
+    ['/index.html','/favicon.ico','/manifest.webmanifest','/wayfinder-icon.png','/register-sw.js'].includes(path))
+  .sort();
+const version = createHash('sha256').update(html).update(JSON.stringify(publicPaths)).update('wayfinder-shell-v1').digest('hex').slice(0, 16);
+// Only published static files are cached. User documents, group requests and
+// the external worker API are never stored in the service worker cache.
+const sw = `
+const cacheName = 'wayfinder-shell-${version}';
+const assets = ${JSON.stringify(publicPaths)};
+const paths = new Set(assets);
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key =>
+    key.startsWith('wayfinder-shell-') && key !== cacheName).map(key => caches.delete(key)))));
+});
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (req.mode === 'navigate') {
+    if (url.pathname === '/' || /^\\/(trip\\/|explore$|vault$|checklist$)/.test(url.pathname)) {
+      event.respondWith(fetch(req).catch(() => caches.open(cacheName).then(cache => cache.match('/index.html'))));
+    }
+    return;
+  }
+  if (!paths.has(url.pathname) || url.search) return;
+  if (url.pathname === '/index.html') return;
+  event.respondWith(caches.open(cacheName).then(cache => cache.match(req).then(hit => hit || fetch(req))));
+});
+`;
+await writeFile(resolve(dist, 'sw.js'), sw);
+console.log('Prepared offline browser shell (' + publicPaths.length + ' static files).');

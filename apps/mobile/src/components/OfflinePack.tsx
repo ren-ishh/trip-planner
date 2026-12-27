@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Alert, Share, View } from 'react-native';
+import { View } from 'react-native';
+import { Alert } from '@/services/dialog';
+import { shareText } from '@/services/shareText';
 import { printToFileAsync } from 'expo-print';
 import { shareAsync } from 'expo-sharing';
 import { File } from 'expo-file-system';
@@ -102,7 +104,7 @@ export function OfflinePack() {
             label="Text"
             icon="share"
             onPress={() =>
-              void Share.share({ message: itineraryText(plan) }).catch(() =>
+              void shareText(itineraryText(plan)).catch(() =>
                 Alert.alert('Couldn’t open sharing.'),
               )
             }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
+import { Alert } from '@/services/dialog';
 import { useTripStore } from '@/store/tripStore';
 import {
   useCloud,

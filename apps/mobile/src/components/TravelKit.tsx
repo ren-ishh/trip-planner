@@ -5,7 +5,8 @@ import { cover } from './Photo';
 import { GroupPanel } from './GroupPanel';
 import { OfflinePack } from './OfflinePack';
 import { useState } from 'react';
-import { Alert, Image, ScrollView, View } from 'react-native';
+import { Image, ScrollView, View } from 'react-native';
+import { Alert } from '@/services/dialog';
 import { randomUUID } from 'expo-crypto';
 import { useTripStore } from '@/store/tripStore';
 import {

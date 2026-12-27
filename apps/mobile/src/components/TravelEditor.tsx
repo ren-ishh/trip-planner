@@ -5,7 +5,8 @@ import { Distance } from '@/components/Distance';
 import { savedTrains } from '@/storage/trains';
 import { HHMM, PlacesResponse, type LatLng, type Place } from '@trip/shared';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, View } from 'react-native';
+import { Linking, View } from 'react-native';
+import { Alert } from '@/services/dialog';
 import { apiGet } from '@/services/api';
 import {
   beginBooking,

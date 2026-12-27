@@ -1,6 +1,6 @@
 import { ApiError } from '@trip/shared';
 import { getRandomBytesAsync, randomUUID } from 'expo-crypto';
-import * as SecureStore from 'expo-secure-store';
+import { readGroupSecret, storeGroupSecret, removeGroupSecret } from './groupSecrets';
 import { z } from 'zod';
 import { create } from 'zustand';
 import { buildUrl } from './api';
@@ -35,7 +35,7 @@ export const useGroups = create<Record<string, GroupStatus>>(() => ({}));
 const storage = (id: string) => 'wayfinder.group.' + id;
 const baselineKey = (access: Access) => 'progress/' + access.id;
 const get = async (id: string) => {
-  const value = await SecureStore.getItemAsync(storage(id));
+  const value = await readGroupSecret(storage(id));
   return value ? permissions.parse(JSON.parse(value)) : undefined;
 };
 function status(id: string, changes: Partial<GroupStatus>) {
@@ -75,7 +75,7 @@ async function call(access: Access, action: string, payload: unknown = {}) {
   }
 }
 async function forget(id: string) {
-  await SecureStore.deleteItemAsync(storage(id));
+  await removeGroupSecret(storage(id));
   status(id, { active: false, expires: undefined, message: 'Links are inactive.' });
 }
 async function remember(access: Access, doc: GroupDocument) {
@@ -110,7 +110,7 @@ export async function syncGroup(
       const document = project(plan, includeTasks);
       await remember(access, document);
       // Persist revocation authority before sending anything off-device.
-      await SecureStore.setItemAsync(storage(id), JSON.stringify(access));
+      await storeGroupSecret(storage(id), JSON.stringify(access));
     }
     if (!access) return;
     status(id, { active: true, includeTasks: access.includeTasks });

@@ -22,7 +22,7 @@
       "package": "com.renish.tripplanner"
     },
     "web": {
-      "output": "server",
+      "output": "single",
       "favicon": "./assets/images/wayfinder.png"
     },
     "plugins": [

@@ -1,4 +1,4 @@
-import { Image } from 'expo-image';
+import { CorsPhoto } from './CorsPhoto';
 import { useFocusEffect } from 'expo-router';
 import { memo, useCallback, useRef, useState } from 'react';
 import { FlatList, Linking, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
@@ -46,13 +46,12 @@ const ResultCard = memo(function ResultCard({ place }: { place: GooglePlace }) {
       ) : (
         <View style={{ gap: 7 }}>
           {photoState === 'loading' && <Txt kind="labelSm">Loading photo…</Txt>}
-          <Image
-            source={googlePhotoUrl(photo.ref)}
-            cachePolicy="none"
-            contentFit="contain"
-            accessible
-            accessibilityLabel={'Google Maps photo of ' + place.name}
-            style={styles.photo}
+          <CorsPhoto
+            uri={googlePhotoUrl(photo.ref)}
+            label={'Google Maps photo of ' + place.name}
+            width="100%"
+            height={185}
+            fit="contain"
             onLoad={() => setPhotoState('ready')}
             onError={() => setPhotoState('failed')}
           />
@@ -193,5 +192,4 @@ const styles = StyleSheet.create({
   resultCard: { padding: 14, gap: 8 },
   category: { color: c.success, alignSelf: 'flex-start', backgroundColor: c.successTint, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   attribution: { color: '#5E5E5E', backgroundColor: '#FFFFFF', fontFamily: 'Roboto', fontSize: 12, fontWeight: '400', alignSelf: 'flex-start', paddingHorizontal: 4, paddingVertical: 3 },
-  photo: { width: '100%', height: 185, borderRadius: 8, backgroundColor: c.sand },
 });
