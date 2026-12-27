@@ -1,3 +1,5 @@
+> **Historical snapshot only (10 Dec 2026).** This file contains outdated scaffold status and historical setup commands; do not execute them as current instructions, especially the uninstall/rebuild steps. For the current integrated state and pending gates, read [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md), [PROJECT_SPEC.md](PROJECT_SPEC.md), [API_CONTRACT.md](API_CONTRACT.md), and [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md). Preserve the existing installed app identity and personal trip data.
+
 # HANDOFF: Trip Planner (state as of 2026-12-10)
 
 ## Project
