@@ -11,6 +11,11 @@ const feature = z.object({
   address_line2: part,
   formatted: part,
   result_type: part,
+  category: part,
+  rank: z.object({
+    confidence: z.number().min(0).max(1).optional(),
+    match_type: part,
+  }).optional().catch(undefined),
   suburb: part,
   district: part,
   street: part,
@@ -40,9 +45,89 @@ const query = z.string().trim().min(3).max(100).refine(
 )
 const issue = (code: string, message: string) => ApiError.parse({ error: { code, message } })
 
-function mapResults(results: unknown[]) {
+// The geocoder can return a generic institution in another state even if the
+// user specified a neighborhood. Match distinctive name/address terms rather
+// than letting common words such as "school" overwhelm the geographic intent.
+const generic = new Set([
+  'government', 'govt', 'gov', 'senior', 'sr', 'secondary', 'sec', 'primary', 'higher',
+  'high', 'public', 'municipal', 'school', 'college', 'university', 'hospital', 'clinic',
+  'centre', 'center', 'station', 'railway', 'road', 'street', 'main', 'gate', 'building',
+  'city', 'village', 'district', 'state', 'town', 'the', 'of', 'in', 'and',
+])
+const institution = [
+  ['school', 'vidyalaya', 'vidyalay', 'विद्यालय'],
+  ['university', 'universität', 'universite', 'universidad', 'universitet', 'universidade', 'vishwavidyalaya', 'विश्वविद्यालय'],
+  ['college', 'collège', 'mahavidyalaya'],
+  ['hospital', 'aspatri', 'aspatal', 'अस्पताल'],
+  ['clinic', 'dispensary'],
+]
+
+function tokens(value: string) {
+  // Keep non-Latin combining marks while accepting Latin accent variants.
+  return value.normalize('NFKD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+    .toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+}
+
+function alike(term: string, candidate: string) {
+  if (term === candidate) return true
+  if (/\d/.test(term) || /\d/.test(candidate)) return false
+  if (term.length >= 3 && candidate.startsWith(term)) return true
+  if (Math.min(term.length, candidate.length) < 5 || Math.abs(term.length - candidate.length) > 1)
+    return false
+  // One insertion, deletion, replacement or adjacent letter transposition.
+  let i = 0
+  while (i < Math.min(term.length, candidate.length) && term[i] === candidate[i]) i++
+  if (term.length === candidate.length) {
+    return term.slice(i + 1) === candidate.slice(i + 1) ||
+      (term[i] === candidate[i + 1] && term[i + 1] === candidate[i] &&
+        term.slice(i + 2) === candidate.slice(i + 2))
+  }
+  const longer = term.length > candidate.length ? term : candidate
+  const shorter = longer === term ? candidate : term
+  return longer.slice(i + 1) === shorter.slice(i)
+}
+
+function relevance(q: string, row: z.infer<typeof feature>, name: string) {
+  const search = [...new Set(tokens(q))]
+  const distinct = search.filter((term) => !generic.has(term) && (term.length > 1 || /\d/.test(term)))
+  const label = tokens(name)
+  const initials = new Set<string>()
+  // Match official-name abbreviations, e.g. LPU = Lovely Professional
+  // University. Only consecutive name words contribute; address words cannot.
+  for (let start = 0; start < label.length; start++) {
+    for (let length = 2; length <= 5 && start + length <= label.length; length++) {
+      const phrase = label.slice(start, start + length)
+      if (phrase.every((word) => /^[a-z]/.test(word)))
+        initials.add(phrase.map((word) => word[0]).join(''))
+    }
+  }
+  const nameHas = (term: string) => label.some((word) => alike(term, word)) || initials.has(term)
+  const fields = tokens([
+    name, row.address_line1, row.address_line2, row.formatted, row.suburb,
+    row.district, row.street, row.city, row.county, row.state, row.country, row.category,
+  ].filter(Boolean).join(' '))
+  const has = (term: string) => nameHas(term) || fields.some((word) => alike(term, word))
+  const confident = row.rank?.match_type === 'full_match' && (row.rank.confidence ?? 0) >= 0.9
+  const matched = distinct.filter(has).length
+  const nonLatin = !/\p{Script=Latin}/u.test(q) && /\p{L}/u.test(q)
+  // A house number is a precise addressing constraint, not a fuzzy alias.
+  if (distinct.some((term) => /^\d+$/.test(term) && !has(term))) return null
+  // A full, high-confidence provider match can resolve alternate names and
+  // writing systems. It cannot rescue a multi-word generic institution search
+  // whose only distinctive locality/name term is absent.
+  if (distinct.length && matched !== distinct.length &&
+      !(confident && (matched > 0 || search.length === 1 || nonLatin))) return null
+  if (!distinct.length && !search.some(has) && !confident) return null
+  const kind = institution.find((aliases) => search.some((term) => aliases.includes(term)))
+  const featureWords = tokens([name, row.address_line1, row.category].filter(Boolean).join(' '))
+  if (kind && !kind.some((alias) => featureWords.some((word) => alike(alias, word))) && !confident)
+    return null
+  return distinct.filter(nameHas).length
+}
+
+function mapResults(q: string, results: unknown[]) {
   const seen = new Set<string>()
-  const cities: z.infer<typeof output>['cities'] = []
+  const ranked: { city: z.infer<typeof output>['cities'][number]; score: number }[] = []
   for (const raw of results) {
     const parsed = feature.safeParse(raw)
     if (!parsed.success) continue
@@ -61,6 +146,8 @@ function mapResults(results: unknown[]) {
     const name = (row.name || row.address_line1 || locality ||
       (!row.result_type ? row.city : undefined) || row.formatted)?.slice(0, 100).trim()
     if (!name) continue
+    const score = relevance(q, row, name)
+    if (score === null) continue
     const regionParts = [row.suburb, row.district, row.city, row.county, row.state, row.country]
       .filter((value): value is string => !!value && value.toLowerCase() !== name.toLowerCase())
     const region = (row.address_line2 ||
@@ -68,10 +155,9 @@ function mapResults(results: unknown[]) {
     const id = JSON.stringify([name.toLowerCase(), row.lat.toFixed(5), row.lon.toFixed(5)])
     if (seen.has(id)) continue
     seen.add(id)
-    cities.push({ name, region, location: { lat: row.lat, lng: row.lon }, source: 'osm' })
-    if (cities.length === 8) break
+    ranked.push({ city: { name, region, location: { lat: row.lat, lng: row.lon }, source: 'osm' }, score })
   }
-  return output.parse({ cities })
+  return output.parse({ cities: ranked.sort((a, b) => b.score - a.score).slice(0, 8).map(({ city }) => city) })
 }
 
 export const cities = new Hono<{ Bindings: Env }>()
@@ -97,7 +183,7 @@ cities.get('/', async (c) => {
     })
     if (!response.ok) throw Error()
     const { results } = payload.parse(await response.json())
-    const data = mapResults(results)
+    const data = mapResults(q.data, results)
     c.header('X-Attribution', 'Geoapify | (c) OpenStreetMap contributors, ODbL')
     return c.json(data)
   } catch {

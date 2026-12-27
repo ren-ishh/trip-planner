@@ -2,10 +2,11 @@ import { syncGroup } from '@/services/group';
 import { useEffect } from 'react';
 import { refreshConnection, refreshIfStale, useConnection } from '@/services/connection';
 import { Tabs, router, useLocalSearchParams } from 'expo-router';
-import { AppState, ScrollView, View } from 'react-native';
+import { AppState, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionButton } from '@/components/ActionButton';
 import { EmptyState, IconButton, Tap, Txt, ui } from '@/components/Wayfinder';
+import { GlassBackground } from '@/components/GlassSurface';
 import { TripContext } from '@/components/TripContext';
 import { useTripStore } from '@/store/tripStore';
 import { shortRange } from '@/utils/dateHelpers';
@@ -21,45 +22,60 @@ function ScrollableSegmentedTabs({
   select: (index: number) => void;
 }) {
   return (
-    <ScrollView
-      style={{ flexGrow: 0, marginHorizontal: 14, marginBottom: 10, borderRadius: 26 }}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{
-        paddingHorizontal: 4,
-        paddingVertical: 4,
-        gap: 2,
-        backgroundColor: c.stoneTrack,
+    <View
+      style={{
+        marginHorizontal: 14,
+        marginBottom: 10,
         borderRadius: 28,
-        alignItems: 'center',
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: c.borderSubtle,
+        backgroundColor: c.sand,
+        ...(Platform.OS === 'web' ? { maxWidth: 680, width: '94%', alignSelf: 'center' } : {}),
       }}
     >
-      {TABS.map((label, i) => (
-        <Tap
-          key={label}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: i === active }}
-          style={{ minWidth: 68 }}
-          onPress={() => select(i)}
-        >
-          <View
-            style={{
-              backgroundColor: i === active ? c.surface : c.stoneTrack,
-              minHeight: 40,
-              minWidth: 70,
-              borderRadius: 22,
-              alignItems: 'center',
-              justifyContent: 'center',
-              paddingHorizontal: 10,
-            }}
+      <GlassBackground rounded />
+      <ScrollView
+        style={{ flexGrow: 0 }}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingHorizontal: 4,
+          paddingVertical: 4,
+          gap: 2,
+          borderRadius: 28,
+          alignItems: 'center',
+        }}
+      >
+        {TABS.map((label, i) => (
+          <Tap
+            key={label}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: i === active }}
+            style={{ minWidth: 68 }}
+            onPress={() => select(i)}
           >
-            <Txt kind="labelMd" style={i !== active && ui.muted} numberOfLines={1}>
-              {label}
-            </Txt>
-          </View>
-        </Tap>
-      ))}
-    </ScrollView>
+            <View
+              style={{
+                backgroundColor: i === active ? c.surface : 'transparent',
+                borderWidth: i === active ? 1 : 0,
+                borderColor: c.borderSubtle,
+                minHeight: 44,
+                minWidth: 70,
+                borderRadius: 22,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 10,
+              }}
+            >
+              <Txt kind="labelMd" style={i !== active && ui.muted} numberOfLines={1}>
+                {label}
+              </Txt>
+            </View>
+          </Tap>
+        ))}
+      </ScrollView>
+    </View>
   );
 }
 

@@ -133,9 +133,6 @@ test('route lookup permits worldwide named amenities and small locations, not ju
   expect(data.cities).toEqual([
     { name: 'Lovely Professional University', region: 'Phagwara, Punjab, India', location: { lat: 31.25, lng: 75.7 }, source: 'osm' },
     { name: 'Lovely Professional University', region: 'Another town, India', location: { lat: 12.2, lng: 76.5 }, source: 'osm' },
-    { name: 'Chaheru', region: '', location: { lat: 11.2, lng: 77.5 }, source: 'osm' },
-    { name: 'Government Senior Secondary School', region: 'Phagwara, Punjab, India', location: { lat: 31.21, lng: 75.76 }, source: 'osm' },
-    { name: '10 Main Street', region: 'Edinburgh, Scotland, UK', location: { lat: 55.9, lng: -3.2 }, source: 'osm' },
   ])
   const providerUrl = new URL(String(mock.mock.calls[0][0]))
   expect(providerUrl.searchParams.has('type')).toBe(false)
@@ -143,6 +140,51 @@ test('route lookup permits worldwide named amenities and small locations, not ju
   expect(JSON.stringify(data)).not.toContain('test')
   expect((await app.request('/cities?q=https%3A%2F%2Fmaps.app.goo.gl%2Fabc', {}, env)).status).toBe(400)
   expect(mock).toHaveBeenCalledTimes(1)
+  const abbreviation = await (await app.request('/cities?q=LPU%20Phagwara', {}, env)).json()
+  expect(abbreviation.cities.map((city) => city.name)).toEqual([
+    'Lovely Professional University', 'Lovely Professional University',
+  ])
+  const villageResult = await (await app.request('/cities?q=Chaheru', {}, env)).json()
+  expect(villageResult.cities).toEqual([
+    { name: 'Chaheru', region: '', location: { lat: 11.2, lng: 77.5 }, source: 'osm' },
+  ])
+  const schoolResult = await (await app.request('/cities?q=Government%20Senior%20Secondary%20School%20Phagwara', {}, env)).json()
+  expect(schoolResult.cities).toEqual([
+    { name: 'Government Senior Secondary School', region: 'Phagwara, Punjab, India', location: { lat: 31.21, lng: 75.76 }, source: 'osm' },
+  ])
+  const addressResult = await (await app.request('/cities?q=10%20Main%20Street%20Edinburgh', {}, env)).json()
+  expect(addressResult.cities).toEqual([
+    { name: '10 Main Street', region: 'Edinburgh, Scotland, UK', location: { lat: 55.9, lng: -3.2 }, source: 'osm' },
+  ])
+})
+
+test('route lookup excludes unrelated states and non-school matches for a named school locality', async () => {
+  const source = { sourcename: 'openstreetmap' }
+  const school = { name: 'Government Senior Secondary School', address_line2: 'Chaheru, Punjab, India',
+    result_type: 'amenity', category: 'education.school', lat: 31.25, lon: 75.7, datasource: source }
+  const mock = vi.fn(async () => Response.json({ results: [
+    { ...school, lat: 10, lon: 76, address_line2: 'Kochi, Kerala, India', rank: { match_type: 'full_match', confidence: 0.98 } },
+    { ...school, name: 'SubCentre', category: 'healthcare.clinic', lat: 31.2 },
+  ] }))
+  vi.stubGlobal('fetch', mock)
+  const path = '/cities?q=Government%20Senior%20Secondary%20School%20Chaheru'
+  expect(await (await app.request(path, {}, env)).json()).toEqual({ cities: [] })
+  mock.mockImplementation(async () => Response.json({ results: [school] }))
+  expect(await (await app.request(path, {}, env)).json()).toMatchObject({
+    cities: [{ name: 'Government Senior Secondary School', region: 'Chaheru, Punjab, India' }],
+  })
+  // An adjacent typo in a locality name need not prevent a genuine local match.
+  expect((await (await app.request(path.replace('Chaheru', 'Chahreu'), {}, env)).json()).cities).toHaveLength(1)
+})
+
+test('route lookup accepts partial terms, accented names and confident alternate single names', async () => {
+  const row = { name: 'München', result_type: 'city', city: 'München', country: 'Germany',
+    lat: 48.1, lon: 11.6, datasource: { sourcename: 'openstreetmap' },
+    rank: { match_type: 'full_match', confidence: 0.98 } }
+  vi.stubGlobal('fetch', async () => Response.json({ results: [row] }))
+  for (const term of ['Munchen', 'Munc', 'Munich', 'म्यूनिख नगर']) {
+    expect((await (await app.request('/cities?q=' + encodeURIComponent(term), {}, env)).json()).cities).toHaveLength(1)
+  }
 })
 
 test('route lookup caps unexpected provider result lists at eight records', async () => {
