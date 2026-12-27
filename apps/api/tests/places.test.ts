@@ -228,3 +228,14 @@ test('uncertain, seasonal and overlapping rules stay unknown instead of inventin
     expect(weeklyHours(rule)).toBeNull()
   }
 })
+
+test('an exact settlement can be returned when its district is missing from the provider label', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ results: [
+    { name: 'Devala', result_type: 'city', address_line2: 'Devala, TN, India',
+      lat: 11.473, lon: 76.38, datasource: { sourcename: 'openstreetmap' } },
+    { name: 'Unrelated village', result_type: 'city', address_line2: 'Kerala, India',
+      lat: 10.2, lon: 76.7, datasource: { sourcename: 'openstreetmap' } },
+  ] }))
+  const data=await (await app.request('/cities?q=Devala%20Nilgiris', {}, env)).json()
+  expect(data.cities.map((p: {name:string}) => p.name)).toEqual(['Devala'])
+})

@@ -110,19 +110,25 @@ function relevance(q: string, row: z.infer<typeof feature>, name: string) {
   const confident = row.rank?.match_type === 'full_match' && (row.rank.confidence ?? 0) >= 0.9
   const matched = distinct.filter(has).length
   const nonLatin = !/\p{Script=Latin}/u.test(q) && /\p{L}/u.test(q)
+  const kind = institution.find((aliases) => search.some((term) => aliases.includes(term)))
+  // A real exact settlement name may omit its district in the provider's
+  // address (e.g. Devala, Nilgiris). Keep that alternative with its returned
+  // region, while requiring locality evidence for institution queries.
+  const exactLocality = !kind && distinct.length === 2 && label.length === 1 &&
+    label[0] === distinct[0] &&
+    ['city', 'town', 'village', 'hamlet', 'locality', 'suburb', 'district'].includes(row.result_type ?? '')
   // A house number is a precise addressing constraint, not a fuzzy alias.
   if (distinct.some((term) => /^\d+$/.test(term) && !has(term))) return null
   // A full, high-confidence provider match can resolve alternate names and
   // writing systems. It cannot rescue a multi-word generic institution search
   // whose only distinctive locality/name term is absent.
   if (distinct.length && matched !== distinct.length &&
-      !(confident && (matched > 0 || search.length === 1 || nonLatin))) return null
+      !exactLocality && !(confident && (matched > 0 || search.length === 1 || nonLatin))) return null
   if (!distinct.length && !search.some(has) && !confident) return null
-  const kind = institution.find((aliases) => search.some((term) => aliases.includes(term)))
   const featureWords = tokens([name, row.address_line1, row.category].filter(Boolean).join(' '))
   if (kind && !kind.some((alias) => featureWords.some((word) => alike(alias, word))) && !confident)
     return null
-  return distinct.filter(nameHas).length
+  return distinct.filter(nameHas).length * 2 + matched + (exactLocality ? 1 : 0)
 }
 
 function mapResults(q: string, results: unknown[]) {
