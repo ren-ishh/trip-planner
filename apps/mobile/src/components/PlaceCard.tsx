@@ -10,11 +10,15 @@ export function PlaceCard({
   added = false,
   preview,
   toggle,
+  onPreview,
+  busy = false,
 }: {
   choice: Choice;
   added?: boolean;
   preview?: boolean;
   toggle: () => void;
+  onPreview?: () => void;
+  busy?: boolean;
 }) {
   const { place, destination } = choice;
   const category =
@@ -33,16 +37,8 @@ export function PlaceCard({
       : window
         ? 'Hours vary'
         : 'Hours unknown';
-  return (
-    <Tap
-      accessibilityRole={preview ? 'button' : 'checkbox'}
-      accessibilityState={preview ? undefined : { checked: added }}
-      accessibilityLabel={
-        (preview ? 'View ' : added ? 'Remove ' : 'Add ') + place.name + ', ' + destination.name
-      }
-      onPress={toggle}
-      style={[ui.card, ui.row, { padding: 12, gap: 12 }]}
-    >
+  const details = (
+    <>
       <Photo place={place} city={destination.name} />
       <View style={[ui.flex, { gap: 4 }]}>
         <Txt kind="labelLg">{place.name}</Txt>
@@ -74,21 +70,32 @@ export function PlaceCard({
           </Txt>
         )}
       </View>
-      {preview ? (
+    </>
+  );
+  if (preview) {
+    return (
+      <Tap accessibilityRole="button" accessibilityLabel={'View ' + place.name + ', ' + destination.name}
+        onPress={toggle} style={[ui.card, ui.row, { padding: 12, gap: 12 }]}>
+        {details}
         <Icon name="chevron_right" color={c.onSurfaceMuted} />
-      ) : (
-        <View
-          style={{
-            padding: 8,
-            borderWidth: 1,
-            borderRadius: 22,
-            borderColor: added ? c.primary : c.timelineLine,
-            backgroundColor: added ? c.primary : c.surface,
-          }}
-        >
-          <Icon name={added ? 'check' : 'add'} color={added ? c.onPrimary : c.primary} size={20} />
-        </View>
-      )}
-    </Tap>
+      </Tap>
+    );
+  }
+  return (
+    <View style={[ui.card, ui.row, { padding: 12, gap: 10 }]}>
+      <Tap onPress={onPreview ?? toggle} accessibilityLabel={'View ' + place.name + ', ' + destination.name}
+        style={[ui.row, ui.flex, { gap: 10 }]}>
+        {details}
+      </Tap>
+      <Tap onPress={toggle} disabled={busy} accessibilityRole="checkbox"
+        accessibilityState={{ checked: added }}
+        accessibilityLabel={(added ? 'Remove ' : 'Add ') + place.name + ', ' + destination.name}
+        style={{ minWidth: 58, alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 6,
+          borderRadius: 18, borderWidth: 1, borderColor: added ? c.primary : c.timelineLine,
+          backgroundColor: added ? c.primary : c.surface }}>
+        <Icon name={added ? 'check' : 'add'} color={added ? c.onPrimary : c.primary} size={20} />
+        <Txt kind="labelSm" style={{ color: added ? c.onPrimary : c.primary }}>{added ? 'Added' : 'Add'}</Txt>
+      </Tap>
+    </View>
   );
 }

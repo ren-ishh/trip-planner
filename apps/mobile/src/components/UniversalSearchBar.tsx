@@ -29,6 +29,8 @@ export function UniversalSearchBar({
         maxLength={maxLength}
         autoCorrect={false}
         returnKeyType="search"
+        testID="wayfinder-search-input"
+        underlineColorAndroid="transparent"
         accessibilityLabel={placeholder}
         placeholder={placeholder}
         placeholderTextColor={c.onSurfaceMuted}

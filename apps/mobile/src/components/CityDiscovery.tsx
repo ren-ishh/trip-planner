@@ -17,6 +17,7 @@ import { ActionButton } from './ActionButton';
 import { DiscoveryStatus } from './DiscoveryStatus';
 import { CityPicker } from './Pickers';
 import { PlaceCard } from './PlaceCard';
+import { PlacePreview } from './PlacePreview';
 import { UniversalSearchBar } from './UniversalSearchBar';
 import { EmptyState, Icon, Sheet, Tap, Txt, ui } from './Wayfinder';
 
@@ -28,14 +29,18 @@ export function CityDiscovery({ initialCity }: { initialCity?: string }) {
   const { plans, select, busy, startWith } = useTripStore();
   const [city, setCity] = useState(() =>
     destination(
-      findCity(initialCity ?? '') ?? plans[0]?.trip.destinations[0] ?? findCity('Jaipur')!
+      plans.flatMap((p) => p.trip.destinations).find((d) => d.name === initialCity) ?? findCity(initialCity ?? '') ?? plans[0]?.trip.destinations[0] ?? findCity('Jaipur')!
     )
   );
   const [picking, setPicking] = useState(false);
   const [input, setInput] = useState('');
   const [detail, setDetail] = useState<Choice>();
+  const [paging, setPaging] = useState({ key: "", page: 0 });
   const query = useDebouncedValue(input.trim(), 400);
   const waiting = query !== input.trim();
+  const pageKey = JSON.stringify([city.id, query]);
+  const page = paging.key === pageKey ? paging.page : 0;
+  const setPage = (next: number) => setPaging({ key: pageKey, page: next });
   const destinations = useMemo(() => [city], [city]);
   const discovery = useDiscovery(destinations, query, city.id);
   const loading = waiting || discovery.states.includes('loading');
@@ -51,6 +56,9 @@ export function CityDiscovery({ initialCity }: { initialCity?: string }) {
     )
     .map((place) => ({ destination: city, place }));
   const results = [...nearby, ...guide];
+  const pageCount = Math.max(1, Math.ceil(results.length / 6));
+  const pageIndex = Math.min(page, pageCount - 1);
+  const pageResults = results.slice(pageIndex * 6, (pageIndex + 1) * 6);
   const close = () => setDetail(undefined);
   return (
     <>
@@ -78,8 +86,11 @@ export function CityDiscovery({ initialCity }: { initialCity?: string }) {
         />
       </View>
       <FlatList
-        key={city.id + query}
-        data={results}
+        key={city.id + query + '/' + pageIndex}
+        data={pageResults}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={5}
         keyExtractor={({ place }) => place.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -104,6 +115,13 @@ export function CityDiscovery({ initialCity }: { initialCity?: string }) {
             }
           />
         }
+        ListFooterComponent={pageCount > 1 ? (
+          <View style={[ui.between, { paddingTop: 8 }]}>
+            <ActionButton secondary label="Previous" disabled={pageIndex === 0} onPress={() => setPage(pageIndex - 1)} />
+            <Txt kind="labelSm">{pageIndex + 1} of {pageCount}</Txt>
+            <ActionButton secondary label="More places" disabled={pageIndex + 1 >= pageCount} onPress={() => setPage(pageIndex + 1)} />
+          </View>
+        ) : undefined}
         renderItem={({ item }) => (
           <PlaceCard
             choice={item}
@@ -127,7 +145,8 @@ export function CityDiscovery({ initialCity }: { initialCity?: string }) {
         />
       )}
       {detail && (
-        <Sheet title={detail.place.name} close={close}>
+        <Sheet title={detail.place.name} close={close} fullHeight>
+          <PlacePreview key={detail.place.id} choice={detail} />
           <Txt kind="bodyMd">
             {city.name} · <Distance km={haversineKm(city.location, detail.place.location)} /> from
             center

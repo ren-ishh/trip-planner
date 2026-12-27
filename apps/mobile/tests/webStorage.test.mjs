@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, test, vi } from 'vitest';
 import { BrowserStorageError, serializeDatabase } from '../src/storage/serializedDatabase';
 import { prepareDatabase } from '../src/storage/databasePlatform.web';
-vi.mock('expo-sqlite', () => ({}));
+vi.mock('expo-sqlite', () => ({ backupDatabaseAsync: vi.fn(), deserializeDatabaseAsync: vi.fn(), openDatabaseAsync: vi.fn() }));
 
 function adapter(source) {
   return {
@@ -137,4 +137,25 @@ test('browser snapshot transactions commit atomically and recover from a rejecte
   await commit;
   expect(await read).toEqual(['existing trip', 'new trip', 'new destination']);
   expect(decode(saved)).toEqual(['existing trip', 'new trip', 'new destination']);
+});
+
+test('browser restore copies the serialized file to a normal mutable SQLite connection', async () => {
+  const sqlite = await import('expo-sqlite');
+  const { restoreBrowserDatabase } = await import('../src/storage/databasePlatform.web');
+  const source = { closeAsync: vi.fn(async () => {}) };
+  const destination = { closeAsync: vi.fn(async () => {}), execAsync: vi.fn(async () => {}) };
+  sqlite.deserializeDatabaseAsync.mockResolvedValue(source);
+  sqlite.openDatabaseAsync.mockResolvedValue(destination);
+  sqlite.backupDatabaseAsync.mockResolvedValue(undefined);
+  const bytes = new Uint8Array([1, 2, 3]);
+  expect(await restoreBrowserDatabase(bytes)).toBe(destination);
+  expect(sqlite.deserializeDatabaseAsync).toHaveBeenCalledWith(bytes, { useNewConnection: true });
+  expect(sqlite.openDatabaseAsync).toHaveBeenCalledWith(':memory:', { useNewConnection: true });
+  expect(sqlite.backupDatabaseAsync).toHaveBeenCalledWith({ sourceDatabase: source, destDatabase: destination });
+  expect(source.closeAsync).toHaveBeenCalledOnce();
+  expect(destination.closeAsync).not.toHaveBeenCalled();
+  sqlite.backupDatabaseAsync.mockRejectedValueOnce(new Error('backup failed'));
+  await expect(restoreBrowserDatabase(bytes)).rejects.toThrow('backup failed');
+  expect(source.closeAsync).toHaveBeenCalledTimes(2);
+  expect(destination.closeAsync).toHaveBeenCalledOnce();
 });

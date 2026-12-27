@@ -48,6 +48,7 @@ export function ConnectionButton({ compact = false }: { compact?: boolean }) {
       setBusy(false);
     }
   }
+  if (Platform.OS === 'web' && compact && online) return null;
   return (
     <>
       <Tap
