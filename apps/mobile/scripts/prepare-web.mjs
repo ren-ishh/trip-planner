@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -12,6 +12,22 @@ await copyFile(logo, resolve(dist, icon));
 await copyFile(resolve('scripts/shared-trip.html'),resolve(dist,'shared-trip.html'));
 await copyFile(resolve('scripts/shared-trip.js'),resolve(dist,'shared-trip.js'));
 await copyFile(require.resolve('maplibre-gl/dist/maplibre-gl-csp-worker.js'), resolve(dist, 'maplibre-gl-csp-worker.js'));
+// Lazily downloaded OCR assets; no ticket data is served or cached.
+await mkdir(resolve(dist,'ocr'),{recursive:true});
+const ocrFiles = [
+  ['tesseract.js/dist/tesseract.min.js','tesseract.min.js'],
+  ['tesseract.js/dist/tesseract.min.js.LICENSE.txt','tesseract.min.js.LICENSE.txt'],
+  ['tesseract.js/dist/worker.min.js','worker.min.js'],
+  ['tesseract.js/dist/worker.min.js.LICENSE.txt','worker.min.js.LICENSE.txt'],
+  ['tesseract.js-core/tesseract-core-lstm.wasm.js','tesseract-core-lstm.wasm.js'],
+  ['@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz','eng.traineddata.gz'],
+  ['pdfjs-dist/build/pdf.mjs','pdf.mjs'],
+  ['pdfjs-dist/build/pdf.worker.mjs','pdf.worker.mjs'],
+  ['pdfjs-dist/LICENSE','pdfjs-LICENSE'],
+  ['tesseract.js-core/LICENSE','tesseract-core-LICENSE'],
+];
+for(const [source,target] of ocrFiles)await copyFile(require.resolve(source),resolve(dist,'ocr',target));
+await copyFile(resolve('scripts/ocr-loader.js'),resolve(dist,'ocr/loader.js'));
 const manifest = {
   name: 'Wayfinder', short_name: 'Wayfinder', start_url: '/', scope: '/',
   display: 'standalone', background_color: '#FAF8F5', theme_color: '#161514',
@@ -35,7 +51,7 @@ const publicPaths = (await list(dist))
   .filter(path => /^\/(assets\/|_expo\/static\/)/.test(path) ||
     ['/index.html','/favicon.ico','/manifest.webmanifest','/wayfinder-icon.png','/register-sw.js','/web-viewport.js','/maplibre-gl-csp-worker.js'].includes(path))
   .sort();
-const version = createHash('sha256').update(html).update(JSON.stringify(publicPaths)).update(viewport).update('wayfinder-shell-v2').digest('hex').slice(0, 16);
+const version = createHash('sha256').update(html).update(JSON.stringify(publicPaths)).update(viewport).update(await readFile(resolve(dist,'ocr/loader.js'))).update(await readFile(resolve('..','..','package-lock.json'))).update('wayfinder-shell-v3').digest('hex').slice(0, 16);
 // Only published static files are cached. User documents, group requests and
 // the external worker API are never stored in the service worker cache.
 const sw = `
@@ -57,6 +73,18 @@ self.addEventListener('fetch', event => {
     if (url.pathname === '/' || /^\\/(trip\\/|explore$|vault$|checklist$)/.test(url.pathname)) {
       event.respondWith(fetch(req).catch(() => caches.open(cacheName).then(cache => cache.match('/index.html'))));
     }
+    return;
+  }
+  if (url.pathname.startsWith('/ocr/') && !url.search) {
+    const allowed = ${JSON.stringify(ocrFiles.map(([,target])=>target).concat("loader.js").map(s=>"/ocr/"+s))};
+    if (!allowed.includes(url.pathname)) return;
+    event.respondWith(caches.open(cacheName).then(async cache => {
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const response = await fetch(req);
+      if (response.ok) await cache.put(req,response.clone()).catch(()=>{});
+      return response;
+    }));
     return;
   }
   if (!paths.has(url.pathname) || url.search) return;

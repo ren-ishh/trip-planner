@@ -1,3 +1,5 @@
+import { TicketScan } from './TicketScan';
+import type { TicketFields } from '@/services/ticketFields';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -102,12 +104,13 @@ export function TicketReader({ ticket, close }: { ticket: Ticket; close: () => v
   );
 }
 
-export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: string }) {
+export function Tickets({ parent, label = 'Trip', applyScan }: { parent?: string; label?: string; applyScan?:(fields:TicketFields)=>void }) {
   const { trip, kit } = usePlan();
   const tickets = (kit?.tickets ?? []).filter((t) => !parent || t.parent === parent);
   const edit = useTripStore((s) => s.editKit);
   const [active, setActive] = useState<Ticket>();
   const [busy, setBusy] = useState(false);
+  const [scan,setScan]=useState<Ticket>();
   async function attach() {
     setBusy(true);
     try {
@@ -152,6 +155,7 @@ export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: s
               {available(t) ? t.name : 'File missing'}
             </Txt>
           </Tap>
+          {applyScan&&<Tap onPress={()=>setScan(scan?.id===t.id?undefined:t)}><Txt kind="labelSm" style={ui.accent}>Scan</Txt></Tap>}
           <IconButton plain name="delete" label="Delete ticket" onPress={() => remove(t)} />
         </View>
       ))}
@@ -161,6 +165,7 @@ export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: s
           {busy ? 'Copying…' : 'Attach private ticket'}
         </Txt>
       </Tap>
+      {scan&&tickets.some(t=>t.id===scan.id)&&<TicketScan key={scan.id} ticket={scan} apply={applyScan}/>}
       {active && <TicketReader ticket={active} close={() => setActive(undefined)} />}
     </View>
   );

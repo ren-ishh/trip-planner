@@ -1,3 +1,4 @@
+import { smart } from "./smart"
 import { accountGroups } from './account-groups'
 import { mapsLinks } from './maps-link'
 import { mapTiles } from './map-tiles'
@@ -155,6 +156,7 @@ app.route('/roads', roads)
 app.route('/map', mapTiles)
 app.route('/maps-link', mapsLinks)
 app.route('/cloud', cloud)
+app.route('/smart', smart)
 app.route('/', placesApp)
 
 export default app

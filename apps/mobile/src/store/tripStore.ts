@@ -8,7 +8,7 @@ import { getCurrentUserId } from '../services/identity';
 import * as db from '../storage/sqlite';
 import { BrowserStorageError } from '../storage/serializedDatabase';
 import { dayCount, diffDays } from '../utils/dateHelpers';
-import { PlanningConflict, optimizePlan, recalculatePlan, moveVisit, parsePlace, type Plan, type Stop } from './plan';
+import { PlanningConflict, optimizePlan, recalculatePlan, moveVisit, previewLate, parsePlace, type Plan, type Stop } from './plan';
 
 type Progress = { id: string; done: boolean }[];
 type State = {
@@ -35,6 +35,7 @@ type State = {
   ) => Promise<boolean>;
   setStatus: (id: string, status: Trip['status']) => Promise<boolean>;
   toggle: (id: string, itemId: string) => Promise<boolean>;
+  applyDelay: (id:string,day:number,minutes:number,expected:Plan)=>Promise<boolean>;
   reorderVisit: (id: string, itemId: string, day: number, position: number, expected: Plan) => Promise<boolean>;
   optimize: (id: string, expected?: Plan) => Promise<boolean>;
   previous?: { before: Plan; after: Plan };
@@ -183,7 +184,7 @@ export const useTripStore = create<State>((set, get) => {
         }
         const sameRoute = old && old.trip.startDate === trip.startDate && old.trip.endDate === trip.endDate &&
           JSON.stringify(segmentsFor(old.trip)) === JSON.stringify(segmentsFor(trip));
-        const kit = sameRoute || !old?.kit ? old?.kit : { ...old.kit, quickPlan: undefined, orderEdited: undefined };
+        const kit = sameRoute || !old?.kit ? old?.kit : { ...old.kit, quickPlan: undefined, orderEdited: undefined, visitDelays: undefined };
         const plan = { trip, items, summary: null, kit };
         if (old?.items.some((i) => old.kit?.pins?.[i.id] && !items.includes(i)))
           throw new PlanningConflict('Unpin visits in Timeline before removing their destination.');
@@ -348,6 +349,13 @@ export const useTripStore = create<State>((set, get) => {
           i.id === itemId ? { ...i, visited: !i.visited, updatedAt: plan.trip.updatedAt } : i,
         ),
       })),
+    applyDelay: (id,day,minutes,expected) =>
+      run(async()=>{
+        const before=get().plans.find(p=>p.trip.id===id);
+        if(!before||before!==expected)throw new PlanningConflict('Your trip changed. Preview the delay again.');
+        const after=previewLate({...before,trip:{...before.trip,updatedAt:new Date().toISOString()}},day,minutes).plan;
+        await persist(after,before);set({previous:{before,after}});
+      }),
     reorderVisit: (id, itemId, day, position, expected) =>
       run(async () => {
         const before = get().plans.find(p => p.trip.id === id);

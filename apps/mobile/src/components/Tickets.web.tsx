@@ -1,3 +1,5 @@
+import { TicketScan } from './TicketScan';
+import type { TicketFields } from '@/services/ticketFields';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, View } from 'react-native';
 import type { Ticket } from '@/services/journey';
@@ -45,12 +47,13 @@ export function TicketReader({ ticket, close }: { ticket: Ticket; close: () => v
   );
 }
 
-export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: string }) {
+export function Tickets({ parent, label = 'Trip', applyScan }: { parent?: string; label?: string; applyScan?:(fields:TicketFields)=>void }) {
   const { trip, kit } = usePlan();
   const tickets = (kit?.tickets ?? []).filter((t) => !parent || t.parent === parent);
   const edit = useTripStore((s) => s.editKit);
   const file = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState<Ticket>();
+  const [scan,setScan]=useState<Ticket>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const [dragging,setDragging] = useState(false);
@@ -95,6 +98,7 @@ export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: s
             <Txt kind="labelLg">{ticket.label} · {ticket.ext.toUpperCase()}</Txt>
             <Txt kind="labelSm" numberOfLines={1}>{ticket.name}</Txt>
           </Tap>
+          {applyScan&&<Tap onPress={()=>setScan(scan?.id===ticket.id?undefined:ticket)}><Txt kind="labelSm" style={ui.accent}>Scan</Txt></Tap>}
           <IconButton plain name="delete" label="Delete ticket" onPress={() => void remove(ticket)} />
         </View>
       ))}
@@ -115,6 +119,7 @@ export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: s
       </div>
       <Txt kind="labelSm">PDF, JPG or PNG up to 15 MB. This copy stays in this browser.</Txt>
       {!!message && <Txt accessibilityLiveRegion="polite">{message}</Txt>}
+      {scan&&tickets.some(t=>t.id===scan.id)&&<TicketScan key={scan.id} ticket={scan} apply={applyScan}/>}
       {active && <TicketReader ticket={active} close={() => setActive(undefined)} />}
     </View>
   );

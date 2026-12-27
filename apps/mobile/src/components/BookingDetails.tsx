@@ -191,7 +191,7 @@ export function BookingDetails({ parent, close }: { parent: string; close: () =>
         editable={!stale}
         onChangeText={setReference}
       />
-      <Tickets parent={parent} label={record.label} />
+      <Tickets parent={parent} label={record.label} applyScan={stale?undefined:fields=>{if(fields.reference)setReference(fields.reference);if(transport&&fields.departure)setDeparture(fields.departure);if(transport&&fields.arrival)setArrival(fields.arrival);}} />
       {error && <Txt style={ui.accent}>{error}</Txt>}
       <ActionButton
         label={record.state === 'pending' ? 'Mark as booked' : 'Save details'}

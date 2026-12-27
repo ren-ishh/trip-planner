@@ -6,6 +6,7 @@ import { invitation, syncGroup, useGroups } from '@/services/group';
 import { ActionButton } from './ActionButton';
 import { GroupBudgetCheck } from './GroupBudgetCheck';
 import { AccountGroupSharing } from './AccountGroupSharing';
+import { ExpenseLedger } from './ExpenseLedger';
 import { GroupReadiness } from './GroupReadiness';
 import { usePlan } from './TripContext';
 import { Txt, ui } from './Wayfinder';
@@ -38,6 +39,7 @@ export function GroupPanel({ openBookings, openChecklist }: { openBookings: () =
         key={id}
         totalTravelers={trip.travelers.adults + trip.travelers.children + trip.travelers.seniors}
       />
+      <ExpenseLedger />
       <Txt kind="headlineMd">Travel together</Txt>
       <Txt kind="bodyMd">
         Anyone with the link can open the plan without an account for 14 days. Keep collaborator

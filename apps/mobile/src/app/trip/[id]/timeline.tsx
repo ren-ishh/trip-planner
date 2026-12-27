@@ -1,3 +1,5 @@
+import { WeatherCheck } from '@/components/SmartTrip';
+import { RunningLate } from '@/components/RunningLate';
 import { MoveVisit } from '@/components/MoveVisit';
 import { dayContext } from '@/services/dayContext';
 import { RouteSketch } from '@/components/RouteSketch';
@@ -49,6 +51,7 @@ export default function Timeline() {
   const { trip, items, summary } = plan;
   const { previous, undo, busy } = useTripStore();
   const [review, setReview] = useState(false);
+  const [late,setLate]=useState(false);
   const params=useLocalSearchParams<{day?:string}>();
   const days = eachDay(trip.startDate, trip.endDate);
   const [initialDay] = useState(() => {
@@ -208,6 +211,8 @@ export default function Timeline() {
             />
           </View>
         )}
+        {summary && stops.some(s=>!s.item.visited) && <ActionButton secondary label="Running late?" icon="schedule" onPress={()=>setLate(true)} />}
+        <WeatherCheck plan={plan} day={day} />
         {!!overflow.length && (
           <View
             style={{
@@ -293,6 +298,7 @@ export default function Timeline() {
         <RouteSketch selectedDay={day} onDay={value=>setActive(value<0?0:value)} directions={point=>openLink(directionsLink(point))} />
       </ScrollView>}
       {preview}
+      {late&&<RunningLate day={day} close={()=>setLate(false)}/>}
       {moved && <MoveVisit item={moved} close={() => setMoving(undefined)} />}
       {edit && <VisitEditor item={edit} close={() => setEditing(undefined)} />}
     </View>

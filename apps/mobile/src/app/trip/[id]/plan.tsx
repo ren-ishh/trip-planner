@@ -1,3 +1,4 @@
+import { EmergencyEssentials, TripRecap } from '@/components/SmartTrip';
 import { router } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useState } from 'react';
@@ -83,6 +84,7 @@ export default function QuickTripPlan() {
       </View>
       {!quick && !plan.summary && <View style={[ui.card, { padding: 14, gap: 8 }]}><Txt kind="labelLg">Finish your saved trip</Txt><Txt kind="bodySm">Choose places or add your transport details.</Txt><ActionButton label="Choose places" onPress={() => navigate('places')} /></View>}
       <LiveTripSummary plan={plan} />
+      <TripRecap plan={plan} />
       <Txt kind="titleMd">Day by day</Txt>
       {dates.map((date, index) => {
         const stops = dayStops(plan, index);
@@ -119,6 +121,7 @@ export default function QuickTripPlan() {
         <ActionButton secondary label="View map" onPress={() => navigate('map')} />
         <ActionButton secondary label="Bookings, checklist and group" onPress={() => navigate('travel')} />
       </View>
+      <EmergencyEssentials plan={plan} />
     </ScrollView>
   );
 }

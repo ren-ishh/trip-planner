@@ -1,3 +1,4 @@
+import { ledgerSchema } from './expenses';
 import { DateStr, HHMM, LatLng, TransportMode, type Trip } from '@trip/shared';
 import { haversineKm, ROAD_FACTOR } from '@trip/optimizer';
 import { z } from 'zod';
@@ -68,6 +69,8 @@ export const pitStopSchema = chosen.extend({
 });
 export type PitStop=z.infer<typeof pitStopSchema>;
 export const kitSchema = z.object({
+  expenseLedger:ledgerSchema.optional(),
+  visitDelays:z.record(z.string(),z.object({date:DateStr,notBefore:z.number().min(0).max(1440)})).optional(),
   pitStops:z.record(z.string(),pitStopSchema.array().max(3)).optional(),
   journeyOptions: z.record(z.string(), journeyOptionsSchema).optional(),
   // Local-only manual arrangement marker; no shared API/schema change.
