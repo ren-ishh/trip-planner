@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Trip } from '@trip/shared';
 import { useTripStore } from '@/store/tripStore';
 import { paceWindows, type Plan } from '@/store/plan';
-import { routes, splitNights, type City } from '@/services/guide';
+import { routes, sameRoutePoint, splitNights, type City } from '@/services/guide';
 import { addDays, diffDays, pluralize, shortDate, todayStr } from '@/utils/dateHelpers';
 import { colors as c } from '@/theme/tokens';
 import { Calendar, CityPicker } from './Pickers';
@@ -70,12 +70,12 @@ export function TripSetupForm({
   function changeCity(city: City) {
     if (picker === 'origin') setOrigin(city);
     if (typeof picker === 'number') {
-      if (stops.some((s, i) => i !== picker && s.name.toLowerCase() === city.name.toLowerCase())) {
+      if (stops.some((s, i) => i !== picker && sameRoutePoint(s, city))) {
         Alert.alert('Already on your route', 'Adjust nights below to spend longer here.');
         return;
       }
       const updated = stops.slice();
-      if (updated[picker]?.name !== city.name) updated[picker] = newPoint(city);
+      if (!updated[picker] || !sameRoutePoint(updated[picker], city)) updated[picker] = newPoint(city);
       else updated[picker] = { ...updated[picker], ...city };
       setStops(updated);
     }

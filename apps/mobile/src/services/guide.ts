@@ -3,6 +3,14 @@ import type { LatLng } from '@trip/shared';
 import type { Stop } from '@/store/plan';
 
 export type City = { name: string; location: LatLng };
+
+// Named entrances/schools can share a name in different towns. A changed
+// coordinate must not keep the old destination's places attached to it.
+export function sameRoutePoint(a: City, b: City) {
+  return a.name.trim().toLowerCase() === b.name.trim().toLowerCase() &&
+    Math.abs(a.location.lat - b.location.lat) < 0.00001 &&
+    Math.abs(a.location.lng - b.location.lng) < 0.00001;
+}
 const coordinates: Record<string, [number, number]> = {
   Delhi: [28.6139, 77.209],
   Jaipur: [26.9124, 75.7873],
