@@ -1,11 +1,11 @@
-import { segmentsFor, timing } from './journey';
+import { travelSegments, timing, journeyOptions } from './journey';
 import type { Plan } from '../store/plan';
 import { dayCount } from '../utils/dateHelpers';
 
 /** A read-only summary of planning gaps, not reservation verification. */
 export function groupReadiness(plan: Plan) {
   const { trip, kit, items, summary } = plan;
-  const route = segmentsFor(trip);
+  const route = travelSegments(trip,kit);
   const bookings = kit?.bookings ?? {};
   const days = dayCount(trip.startDate, trip.endDate);
   const scheduled = summary
@@ -18,7 +18,7 @@ export function groupReadiness(plan: Plan) {
   let pending = 0;
   for (const segment of route) {
     const leg = kit?.legs[segment.id];
-    const transit = leg && timing(segment, leg);
+    const transit = leg && timing(segment, leg,journeyOptions(kit,segment,leg));
     const transportKey = 'leg/' + segment.id;
     const transportRecord = bookings[transportKey];
     currentBookings.add(transportKey);

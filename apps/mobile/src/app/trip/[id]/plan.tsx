@@ -6,7 +6,7 @@ import { ActionButton } from '@/components/ActionButton';
 import { usePlan } from '@/components/TripContext';
 import { Icon, StatusPill, Tap, Txt, ui } from '@/components/Wayfinder';
 import { openLink, TransportEditor } from '@/components/TravelEditor';
-import { blankLeg, booking, mapRoute, modes, segmentsFor, timing, clock, type Segment } from '@/services/journey';
+import { blankLeg, booking, mapRoute, modes, segmentsFor, timing, journeyOptions, clock, type Segment } from '@/services/journey';
 import { returnSegment, type SuggestedLeg } from '@/services/quickPlan';
 import { dayStops } from '@/store/plan';
 import { eachDay, formatDuration, formatDate, shortRange } from '@/utils/dateHelpers';
@@ -17,17 +17,17 @@ const mapSearch = (query: string) => 'https://www.google.com/maps/search/?api=1&
 function JourneyCard({ segment: s, suggestion, back = false }: { segment: Segment; suggestion?: SuggestedLeg; back?: boolean }) {
   const plan = usePlan();
   const [editing, setEditing] = useState(false);
-  const saved = !back ? plan.kit?.legs[s.id] : undefined;
+  const saved = plan.kit?.legs[s.id];
   const suggestionMatches = suggestion && (!saved || suggestion.mode === saved.mode);
   const mode = saved?.mode ?? suggestion?.mode;
   const label = mode ? modes[mode] : 'Travel';
   const leg = saved ?? { ...blankLeg(), mode: mode ?? 'train' };
-  const points = !back && plan.kit?.transferPoints?.[s.id];
+  const points = plan.kit?.transferPoints?.[s.id];
   const validPoints = points && points.mode === mode ? points : undefined;
   const boarding = validPoints?.boarding ?? (suggestionMatches ? suggestion.boarding : undefined);
   const alighting = validPoints?.alighting ?? (suggestionMatches ? suggestion.alighting : undefined);
   const reference = saved ? saved.train : suggestionMatches ? suggestion.reference : undefined;
-  const transit = saved && timing(s, saved);
+  const transit = saved && timing(s, saved,journeyOptions(plan.kit,s,saved));
   const depart = saved?.departure ?? (suggestionMatches ? suggestion.departure : undefined);
   const arrive = saved ? transit?.arrival != null ? clock(transit.arrival) : undefined : suggestionMatches ? suggestion.arrival : undefined;
   const publicMode = mode && mode !== 'own_vehicle';
@@ -57,7 +57,7 @@ function JourneyCard({ segment: s, suggestion, back = false }: { segment: Segmen
       </> : mode === 'own_vehicle' ? <Txt kind="bodyMd">{!saved && suggestion?.roadMinutes ? 'Mapped driving estimate: ' + formatDuration(suggestion.roadMinutes) + ' · ' + Math.round(suggestion.roadKm ?? 0) + ' km. Allow breaks and traffic.' : saved?.road ? 'Mapped estimate: ' + formatDuration(saved.road.minutes) : 'Check the driving route and road conditions.'}</Txt> : <Txt kind="bodySm">Search available transport for your dates.</Txt>}
       {mode && <ActionButton label={provider} onPress={() => openLink(booking(mode === 'own_vehicle' ? 'road' : mode, searchSegment, leg))} end="arrow_forward" />}
       <ActionButton secondary label="View route and other transport" onPress={() => openLink(mapRoute(s.from, s.to, mode === 'own_vehicle' ? 'driving' : 'transit'))} />
-      {!back && <Tap onPress={() => setEditing(true)}><Txt kind="labelMd" style={ui.accent}>{saved ? 'Edit travel details' : 'Confirm transport or choose another mode'}</Txt></Tap>}
+      {<Tap onPress={() => setEditing(true)}><Txt kind="labelMd" style={ui.accent}>{saved ? 'Edit travel details' : 'Confirm transport or choose another mode'}</Txt></Tap>}
       {editing && <TransportEditor s={s} initialMode={mode} close={() => setEditing(false)} />}
     </View>
   );

@@ -17,9 +17,16 @@ import {
   centrality,
   clock,
   drive,
+  evEstimate,
+  timing,
+  journeyOptions,
+  journeyOptionsSchema,
   minute,
   modes,
   pointAlong,
+  pitStopsFor,
+  savePitStop,
+  type PitStop,
   roadSchema,
   serviceSearch,
   trains,
@@ -47,7 +54,7 @@ export function openLink(url: string) {
 
 export function TransportEditor({ s, close, initialMode }: { s: Segment; close: () => void; initialMode?: Leg['mode'] }) {
   const { trip, kit } = usePlan();
-  const suggestion = kit?.quickPlan?.suggestions[s.id];
+  const suggestion = s.id==='return'?kit?.quickPlan?.returning:kit?.quickPlan?.suggestions[s.id];
   const saved = kit?.legs[s.id] ?? { ...blankLeg(), mode: initialMode ?? suggestion?.mode ?? 'own_vehicle' };
   const matchingSuggestion = suggestion?.mode === saved.mode ? suggestion : undefined;
   const [boarding, setBoarding] = useState<JourneyPoint>(() => kit?.transferPoints?.[s.id]?.mode === saved.mode ? kit.transferPoints[s.id].boarding : matchingSuggestion?.boarding ?? { name: '' });
@@ -59,6 +66,16 @@ export function TransportEditor({ s, close, initialMode }: { s: Segment; close: 
   const saveError = useTripStore((state) => state.error);
   const [providerReady, setProviderReady] = useState<string>();
   const [leg, set] = useState<Leg>(saved);
+  const earlierOptions=journeyOptions(kit,s,saved);
+  const [more,setMore]=useState(false);
+  const [firstMile,setFirstMile]=useState(earlierOptions?.firstMileMin?.toString()??'');
+  const [lastMile,setLastMile]=useState(earlierOptions?.lastMileMin?.toString()??'');
+  const [arrivalDay,setArrivalDay]=useState(earlierOptions?.arrivalDayOffset?.toString()??'');
+  const [zoneDifference,setZoneDifference]=useState(earlierOptions?.timezoneDifferenceMin?.toString()??'');
+  const [evRange,setEvRange]=useState(earlierOptions?.ev?.rangeKm?.toString()??'');
+  const [evReserve,setEvReserve]=useState(earlierOptions?.ev?.reservePercent?.toString()??'20');
+  const [chargeTime,setChargeTime]=useState(earlierOptions?.ev?.chargeMin?.toString()??'40');
+  const [departureFilter,setDepartureFilter]=useState('All');
   const [km, setKm] = useState(saved.km?.toString() ?? '');
   const [efficiency, setEfficiency] = useState(String(saved.efficiency));
   const [fuel, setFuel] = useState(String(saved.price));
@@ -112,8 +129,21 @@ export function TransportEditor({ s, close, initialMode }: { s: Segment; close: 
       }
     : leg;
   const cost = drive(s, value);
+  const optionNumber = (text:string)=>text.trim()?numeric(text):undefined;
+  const parsedOptions=journeyOptionsSchema.safeParse({
+    mode:leg.mode,
+    firstMileMin:driving?undefined:optionNumber(firstMile),
+    lastMileMin:driving?undefined:optionNumber(lastMile),
+    arrivalDayOffset:driving?undefined:optionNumber(arrivalDay),
+    timezoneDifferenceMin:optionNumber(zoneDifference),
+    ev:driving&&evRange.trim()?{rangeKm:numeric(evRange),reservePercent:numeric(evReserve),chargeMin:numeric(chargeTime)}:undefined,
+  });
+  const extra=parsedOptions.success?parsedOptions.data:undefined;
+  const physicalTimeValid=!leg.arrival||driving||!!(extra && timing(s,value,extra).arrival!==null);
+  const electric=extra?.ev?evEstimate(cost.km,extra.ev):undefined;
+  const filteredTrains=options.filter(t=>departureFilter==='All'||(minute(t.departure)>=({Morning:360,Afternoon:720,Evening:1080,Overnight:0}[departureFilter]??0)&&minute(t.departure)<({Morning:720,Afternoon:1080,Evening:1440,Overnight:360}[departureFilter]??1440)));
   const valid =
-    ready &&
+    ready && parsedOptions.success && physicalTimeValid &&
     HHMM.safeParse(leg.departure).success &&
     (!leg.arrival || HHMM.safeParse(leg.arrival).success) && transfersReady;
   function change(mode: Leg['mode']) {
@@ -127,6 +157,8 @@ export function TransportEditor({ s, close, initialMode }: { s: Segment; close: 
       meal: mode === 'own_vehicle' ? saved.meal : undefined,
     });
     setProviderReady(undefined);
+    setFirstMile('');setLastMile('');setArrivalDay('');setZoneDifference('');
+    setEvRange('');
     setBoarding({ name: '' });
     setAlighting({ name: '' });
     setSearchFrom(s.from.name);
@@ -172,7 +204,9 @@ export function TransportEditor({ s, close, initialMode }: { s: Segment; close: 
     const transferPoints = { ...k.transferPoints };
     if (activeTransfer) transferPoints[s.id] = activeTransfer;
     else delete transferPoints[s.id];
-    return { ...k, transferPoints };
+    const savedOptions={...k.journeyOptions};
+    if(extra) savedOptions[s.id]=extra; else delete savedOptions[s.id];
+    return { ...k, transferPoints, journeyOptions:savedOptions };
   }
   const save = async () => {
     if (!valid || saving) return;
@@ -290,7 +324,9 @@ export function TransportEditor({ s, close, initialMode }: { s: Segment; close: 
               ? 'Verify departure days, times and availability on IRCTC.'
               : 'No reference timetable for this route and day. This does not mean trains are unavailable. Check IRCTC.'}
           </Txt>
-          {options.map((t) => (
+          <View style={ui.wrap}>{['All','Morning','Afternoon','Evening','Overnight'].map(v=><Chip key={v} label={v} active={departureFilter===v} onPress={()=>setDepartureFilter(v)} />)}</View>
+          {!!options.length && !filteredTrains.length && <Txt kind="bodySm">No reference train in this time window. Check IRCTC for other services.</Txt>}
+          {filteredTrains.map((t) => (
             <Tap
               key={t.number}
               style={[
@@ -369,7 +405,27 @@ export function TransportEditor({ s, close, initialMode }: { s: Segment; close: 
           </View>
         )}
       </View>
-      {valid && !driving && <TravelTime s={s} leg={value} />}
+      <Tap style={ui.between} onPress={()=>setMore(!more)} accessibilityState={{expanded:more}}>
+        <Txt kind="labelMd" style={ui.accent}>{driving?'Optional EV and time-zone estimate':'Optional door-to-door and arrival-day details'}</Txt>
+        <Icon name={more?'expand_less':'expand_more'} />
+      </Tap>
+      {more && <View style={[ui.card,{padding:14,gap:8}]}>
+        {!driving && <>
+          <Txt kind="bodySm">Enter realistic local transfer minutes from Maps or your own experience. Leave unknown times blank.</Txt>
+          <View style={ui.row}>{numberField('To boarding · min',firstMile,setFirstMile,'Unknown')}{numberField('After arrival · min',lastMile,setLastMile,'Unknown')}</View>
+          {numberField('Arrival days after departure',arrivalDay,setArrivalDay,'Auto: same or next day')}
+        </>}
+        {numberField('Destination UTC offset minus origin · min',zoneDifference,setZoneDifference,'0 · same zone')}
+        <Txt kind="bodySm">For cross-zone travel, enter the ticket’s local arrival date offset and time-zone difference. Example: destination 1 hour ahead → 60.</Txt>
+        {driving && <>
+          <Txt kind="labelLg">Electric vehicle planning</Txt>
+          {numberField('Rated range · km',evRange,setEvRange,'Optional')}
+          <View style={ui.row}>{numberField('Reserve · %',evReserve,setEvReserve)}{numberField('Minutes per charge',chargeTime,setChargeTime)}</View>
+          {electric && <><Txt kind="labelLg">{electric.stops} estimated charging stops · {formatDuration(electric.chargeMinutes)}</Txt><Txt kind="bodySm">Assumes full battery at departure and {Math.round(electric.usableKm)} km usable range. Check charger compatibility, actual range, weather and live availability in Maps.</Txt></>}
+        </>}
+        {(!parsedOptions.success || !physicalTimeValid) && <Txt style={ui.accent}>Check transfer minutes, arrival day and offset. Arrival must not precede departure in elapsed time.</Txt>}
+      </View>}
+      {valid && (!driving || electric) && <TravelTime s={s} leg={value} options={extra} />}
       {driving ? (
         <ActionButton secondary label="Open road directions" onPress={() => openLink(booking('road', s, value))} />
       ) : (
@@ -416,23 +472,28 @@ export function NearbyEditor({
   s,
   kind,
   close,
+  initialMeal,
 }: {
   s: Segment;
   kind: 'stay' | 'meal';
   close: () => void;
+  initialMeal?: PitStop['type'];
 }) {
   const { trip, items, kit } = usePlan();
   const unit = usePreferences((s) => s.unit);
   const edit = useTripStore((state) => state.editKit);
   const leg = kit?.legs[s.id] ?? blankLeg();
   const stay = kind === 'stay';
-  const [type, choose] = useState<Meal>((leg.meal?.type as Meal) ?? 'Lunch');
-  const [time, setTime] = useState(leg.meal?.time ?? mealtimes[type]);
-  const existing = stay ? kit?.stays[s.to.id] : leg.meal;
+  const [type, choose] = useState<Meal>(initialMeal ?? (leg.meal?.type as Meal) ?? 'Lunch');
+  const [time, setTime] = useState(pitStopsFor(kit,s.id).find(p=>p.type===type)?.time ?? mealtimes[type]);
+  const existing = stay ? kit?.stays[s.to.id] : pitStopsFor(kit,s.id).find(p=>p.type===(initialMeal??leg.meal?.type));
   const [name, setName] = useState(existing?.name ?? '');
   const [lat, setLat] = useState(existing?.location?.lat.toString() ?? '');
   const [lng, setLng] = useState(existing?.location?.lng.toString() ?? '');
   const point = readPoint(lat, lng);
+  const prior=stay?undefined:pitStopsFor(kit,s.id).find(p=>p.type===(initialMeal??leg.meal?.type));
+  const [readiness,setReadiness]=useState<PitStop['readiness']>(prior?.readiness??[]);
+  const [outdated,setOutdated]=useState(prior?.outdated??false);
   const [results, setResults] = useState<Place[]>([]);
   const [loading, busy] = useState(false);
   const [message, setMessage] = useState('');
@@ -484,7 +545,7 @@ export function NearbyEditor({
     const update = (k: Kit) =>
       stay
         ? { ...k, stays: { ...k.stays, [s.to.id]: selected } }
-        : { ...k, legs: { ...k.legs, [s.id]: { ...leg, meal: { ...selected, time, type } } } };
+        : savePitStop(k,s.id,leg,{...selected,time,type,readiness,outdated});
     if (await edit(trip.id, update)) close();
   }
   const ranked = results
@@ -509,7 +570,10 @@ export function NearbyEditor({
                 active={type === m}
                 onPress={() => {
                   choose(m);
-                  setTime(mealtimes[m]);
+                  const selected=pitStopsFor(kit,s.id).find(p=>p.type===m);
+                  setTime(selected?.time??mealtimes[m]);setName(selected?.name??'');
+                  setLat(selected?.location?.lat.toString()??'');setLng(selected?.location?.lng.toString()??'');
+                  setReadiness(selected?.readiness??[]);setOutdated(selected?.outdated??false);
                   setResults([]);
                   setMessage('');
                 }}
@@ -572,6 +636,12 @@ export function NearbyEditor({
       {!!(lat || lng) && !point && (
         <Txt style={ui.accent}>Enter both coordinates or clear them.</Txt>
       )}
+      {!stay && <View style={{gap:6}}>
+        <Txt kind="labelLg">Pit-stop readiness</Txt>
+        <Txt kind="bodySm">Amenities are unknown until you verify them. These are your own local checklist notes, not fabricated reviews or verified provider ratings.</Txt>
+        <View style={ui.wrap}>{(['Clean restrooms','Parking','Family seating','Vegetarian/dietary','Quick service'] as const).map(tag=><Chip key={tag} label={tag} active={!!readiness?.includes(tag)} onPress={()=>setReadiness(old=>old?.includes(tag)?old.filter(t=>t!==tag):[...(old??[]),tag])} />)}</View>
+        <Tap onPress={()=>setOutdated(!outdated)} accessibilityState={{checked:outdated}} accessibilityRole="checkbox"><Txt kind="labelMd" style={ui.accent}>{outdated?'Flagged: information may be outdated':'Flag outdated info'}</Txt></Tap>
+      </View>}
       {!!ranked.length && <MapCredits />}
       {ranked.map(({ place, score }) => (
         <View key={place.id} style={[ui.line, ui.row]}>

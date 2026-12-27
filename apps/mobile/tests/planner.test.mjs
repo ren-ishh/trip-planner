@@ -758,3 +758,20 @@ test('manual move refuses pinned visit or impossible location without altering t
   expect(latest()).toBe(before);
   expect(state().error).toContain('Pinned');
 });
+
+test('saved return leg uses exact time and remains local; no sightings beyond same-day return',async()=>{
+  const {trip: previous}=latest();
+  const first={...previous.destinations[0],id:randomUUID(),nights:0};
+  const trip={...previous,id:randomUUID(),endDate:previous.startDate,destinations:[first]};
+  const {emptyKit,segmentsFor,travelSegments}=await import('../src/services/journey');
+  const segment=segmentsFor(trip)[0];
+  const kit=emptyKit();
+  kit.legs[segment.id]={mode:'train',departure:'06:10',arrival:'10:35',efficiency:15,price:100};
+  kit.quickPlan={suggestions:{[segment.id]:{mode:'train'}},returning:{mode:'train',departure:'17:35'},roundTrip:true,preference:'auto'};
+  const route=travelSegments(trip,kit);
+  expect(route[1].id).toBe('return');
+  kit.legs.return={mode:'train',departure:'14:30',arrival:'19:00',efficiency:15,price:100};
+  expect(await state().saveGenerated(trip,kit,localGuide(first.name).map(place=>({destinationId:first.id,place})))).toBe(true);
+  expect(dayStops(latest(),0).every(s=>s.endMin<=780)).toBe(true);
+  expect((await readPlans(await getCurrentUserId())).plans.find(p=>p.trip.id===trip.id).kit.legs.return.departure).toBe('14:30');
+});

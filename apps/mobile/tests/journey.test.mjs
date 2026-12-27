@@ -88,3 +88,28 @@ test('a midnight train boarding buffer wraps to the previous day instead of a ne
   expect(info.arrival).toBeNull();
   expect(info.total).toBeNull();
 });
+
+test('door-to-door time includes verified local transfers and explicit cross-zone day offsets',async()=>{
+  const {timing,evEstimate}=await import('../src/services/journey');
+  const s={from:{name:'Start',location:{lat:1,lng:1}},to:{name:'End',location:{lat:2,lng:2},nights:3},date:'2026-12-28'};
+  const leg={mode:'train',departure:'23:00',arrival:'07:00',efficiency:15,price:100};
+  const info=timing(s,leg,{mode:'train',firstMileMin:30,lastMileMin:20,arrivalDayOffset:2,timezoneDifferenceMin:60});
+  expect(info.total).toBe(24*60+8*60-60+30+30+15+20);
+  expect(info.leave).toBe(22*60);
+  expect(info.checkIn).toBe('2026-12-30');
+  expect(timing(s,leg,{mode:'train',arrivalDayOffset:0,timezoneDifferenceMin:60}).arrival).toBeNull();
+  expect(evEstimate(500,{rangeKm:300,reservePercent:20,chargeMin:40})).toEqual({usableKm:240,stops:2,chargeMinutes:80});
+});
+
+test('multiple pit stops retain legacy meal and locally flagged amenities without leaking tags into legacy leg',async()=>{
+  const {emptyKit,blankLeg,savePitStop,pitStopsFor,removePitStop}=await import('../src/services/journey');
+  const leg={...blankLeg(),meal:{name:'Legacy lunch',type:'Lunch',time:'13:00'}};
+  let kit={...emptyKit(),legs:{seg:leg}};
+  kit=savePitStop(kit,'seg',leg,{name:'Breakfast option',type:'Breakfast',time:'08:00',readiness:['Parking'],outdated:true});
+  expect(pitStopsFor(kit,'seg').map(s=>s.type)).toEqual(['Breakfast','Lunch']);
+  expect(kit.legs.seg.meal.name).toBe('Legacy lunch');
+  expect(kit.legs.seg.meal.readiness).toBeUndefined();
+  kit=savePitStop(kit,'seg',kit.legs.seg,{name:'Dinner option',type:'Dinner',time:'19:00'});
+  expect(pitStopsFor(kit,'seg')).toHaveLength(3);
+  expect(pitStopsFor(removePitStop(kit,'seg','Lunch'),'seg').map(s=>s.type)).toEqual(['Breakfast','Dinner']);
+});

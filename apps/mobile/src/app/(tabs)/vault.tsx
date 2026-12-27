@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { useTripStore } from '@/store/tripStore';
+import { IncomingTicketInbox } from '@/components/IncomingTicketInbox';
 import { TicketReader } from '@/components/Tickets';
 import type { Ticket } from '@/services/journey';
 import { vaultEntries } from '@/services/vaultEntries';
@@ -39,6 +40,7 @@ export default function Vault() {
           Private booking slips stay on this device, even when you share a trip.
         </Txt>
 
+        <IncomingTicketInbox />
         {/* Trip picker */}
         <View style={{ marginBottom: 20 }}>
           <Txt kind="titleMd" style={{ color: c.onSurface, marginBottom: 8 }}>

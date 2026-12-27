@@ -148,6 +148,7 @@ export const useTripStore = create<State>((set, get) => {
         const changed =
           update.pins !== current.pins ||
           update.legs !== current.legs ||
+          update.journeyOptions !== current.journeyOptions ||
           update.stays !== current.stays;
         const next = { ...plan, kit: kitSchema.parse(update) };
         return plan.summary && changed ? recalculatePlan(next) : next;
