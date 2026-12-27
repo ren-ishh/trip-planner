@@ -1,10 +1,11 @@
 import { apiGet } from '@/services/api';
 import { z } from 'zod';
 import { MapCredits } from './DiscoveryStatus';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { LatLng } from '@trip/shared';
 import { matchCities, type City } from '@/services/guide';
+import { mapsPin } from '@/services/mapsLink';
 import { addDays, formatDateWithYear, parseDateStr, toDateStr } from '@/utils/dateHelpers';
 import { colors as c } from '@/theme/tokens';
 import { ActionButton } from './ActionButton';
@@ -75,98 +76,161 @@ export function CityPicker({
 }) {
   const [query, setQuery] = useState('');
   const [manual, setManual] = useState(false);
+  const [manualName, setManualName] = useState('');
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
+  const [pinLabel, setPinLabel] = useState<string>();
+  const [retry, setRetry] = useState(0);
   const point = readPoint(lat, lng);
-  const key = query.trim().toLowerCase();
-  const matches = matchCities(key);
-  const [loading, setLoading] = useState(false);
+  const key = query.trim();
+  const isLink = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.|maps\.app\.goo\.gl|goo\.gl)/i.test(key);
+  const pin = isLink ? mapsPin(key) : null;
+  const matches = isLink ? [] : matchCities(key);
+  const lookupReady = !manual && !isLink && key.length >= 3 && key.length <= 100;
   const [found, setFound] = useState<{
     key: string;
     results: z.infer<typeof cityResults>['cities'];
     failed: boolean;
   }>();
   const current = found?.key === key ? found : undefined;
-  async function lookup() {
-    setLoading(true);
-    try {
-      const data = await apiGet('/cities', cityResults, { q: query.trim() });
-      setFound({ key, results: data.cities, failed: false });
-    } catch {
-      setFound({ key, results: [], failed: true });
-    } finally {
-      setLoading(false);
-    }
-  }
+
+  useEffect(() => {
+    if (!lookupReady) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const data = await apiGet('/cities', cityResults, { q: key }, { signal: controller.signal });
+        if (!controller.signal.aborted) setFound({ key, results: data.cities, failed: false });
+      } catch {
+        if (!controller.signal.aborted) setFound({ key, results: [], failed: true });
+      }
+    }, 800);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [key, lookupReady, retry]);
+
+  const name = pinLabel ?? pin?.name ?? '';
   return (
     <Sheet title={label} close={close}>
-      <UniversalSearchBar
-        placeholder="Search by city or state"
-        value={query}
-        onChangeText={setQuery}
-        autoFocus
-      />
-      {!manual && key.length >= 3 && (
-        <>
-          <ActionButton
-            secondary
-            icon="search"
-            label="Search worldwide"
-            loading={loading}
-            onPress={lookup}
-          />
-          {current &&
-            (current.results.length ? (
-              <>
-                <MapCredits />
-                {current.results.map((city) => (
-                  <Tap
-                    key={city.name + city.region}
-                    onPress={() => pick({ name: city.name, location: city.location })}
-                    style={[ui.line, { gap: 3, paddingVertical: 10 }]}
-                  >
-                    <Txt kind="labelLg">{city.name}</Txt>
-                    <Txt kind="bodySm">{city.region}</Txt>
-                  </Tap>
-                ))}
-              </>
-            ) : (
-              <Txt kind="bodySm">
-                {current.failed
-                  ? 'City search unavailable. Use a saved city or coordinates.'
-                  : 'No online matches. Try the nearest town.'}
-              </Txt>
-            ))}
-        </>
-      )}
       {manual ? (
         <>
           <Txt kind="labelLg">Use your own coordinates</Txt>
           <Txt kind="bodySm">
-            Enter a city name above and its center below. Latitude runs from −90 to 90 and longitude
-            from −180 to 180.
+            Enter any place name and its exact latitude and longitude.
           </Txt>
+          <Field
+            accessibilityLabel="Location name"
+            placeholder="e.g. University main gate"
+            value={manualName}
+            onChangeText={setManualName}
+            maxLength={100}
+          />
           <Coordinates {...{ lat, lng, setLat, setLng }} />
           <ActionButton
             label="Use this location"
-            disabled={!point || !key}
-            onPress={() => point && pick({ name: query.trim(), location: point })}
+            disabled={!point || !manualName.trim()}
+            onPress={() => point && pick({ name: manualName.trim(), location: point })}
           />
-          {manual && (
-            <Tap onPress={() => setManual(false)}>
-              <Txt>Back to cities</Txt>
-            </Tap>
-          )}
+          <Tap onPress={() => setManual(false)}>
+            <Txt>Back to location search</Txt>
+          </Tap>
         </>
       ) : (
         <>
-          <Tap style={[ui.row, { justifyContent: 'flex-start' }]} onPress={() => setManual(true)}>
-            <Icon name="add" color={c.accentText} />
-            <Txt kind="labelLg" style={ui.accent}>
-              Add a city by coordinates
+          <UniversalSearchBar
+            placeholder="Search any place, village, school…"
+            value={query}
+            onChangeText={(value) => {
+              setQuery(value);
+              setPinLabel(undefined);
+              if (value.trim() !== key) setFound(undefined);
+            }}
+            autoFocus
+            maxLength={2000}
+          />
+          {pin ? (
+            <>
+              <Txt kind="labelLg">Google Maps pin</Txt>
+              <Txt kind="bodySm">
+                Check the coordinates before using this pin. No online lookup is needed.
+              </Txt>
+              <Txt kind="bodySm">{pin.lat}, {pin.lng}</Txt>
+              <Field
+                accessibilityLabel="Location name"
+                placeholder="Name this location"
+                value={name}
+                onChangeText={setPinLabel}
+                maxLength={100}
+              />
+              <ActionButton
+                label="Use this map pin"
+                disabled={!name.trim()}
+                onPress={() => pick({ name: name.trim(), location: { lat: pin.lat, lng: pin.lng } })}
+              />
+            </>
+          ) : isLink ? (
+            <Txt kind="bodySm">
+              Paste a full Google Maps link containing a pin’s coordinates. Short links and map
+              camera centers cannot identify a location; you can also enter coordinates below.
             </Txt>
+          ) : lookupReady ? (
+            current ? (
+              current.results.length ? (
+                <>
+                  <Txt kind="labelLg">Online locations</Txt>
+                  <MapCredits />
+                  {current.results.map((city) => (
+                    <Tap
+                      key={JSON.stringify([city.name, city.location])}
+                      onPress={() => pick({ name: city.name, location: city.location })}
+                      style={[ui.line, { gap: 3, paddingVertical: 10 }]}
+                    >
+                      <Txt kind="labelLg">{city.name}</Txt>
+                      <Txt kind="bodySm">{city.region || `${city.location.lat}, ${city.location.lng}`}</Txt>
+                    </Tap>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <Txt kind="bodySm">
+                    {current.failed
+                      ? 'Online location search is unavailable. Try again or use coordinates.'
+                      : 'No online matches. Add a town or district to your search, or use coordinates.'}
+                  </Txt>
+                  {current.failed && (
+                    <ActionButton
+                      secondary
+                      label="Try again"
+                      onPress={() => { setFound(undefined); setRetry((value) => value + 1); }}
+                    />
+                  )}
+                </>
+              )
+            ) : (
+              <Txt kind="bodySm" accessibilityLiveRegion="polite">Searching worldwide…</Txt>
+            )
+          ) : (
+            <Txt kind="bodySm">
+              {key.length > 100
+                ? 'Use a place name up to 100 characters, or paste a full map pin.'
+                : 'Search for villages, addresses, schools and other mapped places, or paste a map pin.'}
+            </Txt>
+          )}
+          <Tap
+            style={[ui.row, { justifyContent: 'flex-start' }]}
+            onPress={() => {
+              setManualName(pin ? name : isLink ? '' : key.slice(0, 100));
+              setLat(pin ? String(pin.lat) : '');
+              setLng(pin ? String(pin.lng) : '');
+              setManual(true);
+            }}
+          >
+            <Icon name="add" color={c.accentText} />
+            <Txt kind="labelLg" style={ui.accent}>Add a location by coordinates</Txt>
           </Tap>
-          {!!matches.length && <Txt kind="bodySm">{key ? 'Saved cities' : 'Popular cities'}</Txt>}
+          {!!matches.length && <Txt kind="bodySm">{key ? 'Offline city matches' : 'Popular cities'}</Txt>}
           {matches.map((city) => (
             <Tap
               key={city.name}

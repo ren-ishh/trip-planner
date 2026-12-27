@@ -94,6 +94,75 @@ test('city lookup rejects short strings, deduplicates and returns only credited 
   expect(mock).toHaveBeenCalledTimes(1)
 })
 
+test('route lookup permits worldwide named amenities and small locations, not just city centers', async () => {
+  const osm = { sourcename: 'openstreetmap' }
+  const university = {
+    name: 'Lovely Professional University',
+    result_type: 'amenity',
+    city: 'Phagwara',
+    state: 'Punjab',
+    country: 'India',
+    address_line1: 'Lovely Professional University',
+    address_line2: 'Phagwara, Punjab, India',
+    lat: 31.25,
+    lon: 75.70,
+    datasource: osm,
+  }
+  const duplicateName = { ...university, address_line2: 'Another town, India', lat: 12.2, lon: 76.5 }
+  const village = { name: 'Chaheru', result_type: 'suburb', lat: 11.2, lon: 77.5, datasource: osm }
+  const school = {
+    name: 'Government Senior Secondary School', result_type: 'amenity',
+    address_line2: 'Phagwara, Punjab, India', lat: 31.21, lon: 75.76, datasource: osm,
+  }
+  const building = {
+    address_line1: '10 Main Street', address_line2: 'Edinburgh, Scotland, UK',
+    result_type: 'building', lat: 55.9, lon: -3.2, datasource: osm,
+  }
+  const mock = vi.fn(async () => Response.json({ results: [
+    university, university, duplicateName, village, school, building,
+    { ...university, lat: 91 },
+    { ...university, lon: -181 },
+    { city: 'Misleading city', result_type: 'amenity', lat: 0, lon: 0, datasource: osm },
+    { ...university, datasource: { sourcename: 'unknown' } },
+  ] }))
+  vi.stubGlobal('fetch', mock)
+  const response = await app.request('/cities?q=Lovely%20Professional%20University', {}, env)
+  expect(response.status).toBe(200)
+  expect(response.headers.get('Cache-Control')).toBe('no-store')
+  const data = await response.json()
+  expect(data.cities).toEqual([
+    { name: 'Lovely Professional University', region: 'Phagwara, Punjab, India', location: { lat: 31.25, lng: 75.7 }, source: 'osm' },
+    { name: 'Lovely Professional University', region: 'Another town, India', location: { lat: 12.2, lng: 76.5 }, source: 'osm' },
+    { name: 'Chaheru', region: '', location: { lat: 11.2, lng: 77.5 }, source: 'osm' },
+    { name: 'Government Senior Secondary School', region: 'Phagwara, Punjab, India', location: { lat: 31.21, lng: 75.76 }, source: 'osm' },
+    { name: '10 Main Street', region: 'Edinburgh, Scotland, UK', location: { lat: 55.9, lng: -3.2 }, source: 'osm' },
+  ])
+  const providerUrl = new URL(String(mock.mock.calls[0][0]))
+  expect(providerUrl.searchParams.has('type')).toBe(false)
+  expect(providerUrl.searchParams.get('text')).toBe('Lovely Professional University')
+  expect(JSON.stringify(data)).not.toContain('test')
+  expect((await app.request('/cities?q=https%3A%2F%2Fmaps.app.goo.gl%2Fabc', {}, env)).status).toBe(400)
+  expect(mock).toHaveBeenCalledTimes(1)
+})
+
+test('route lookup caps unexpected provider result lists at eight records', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ results: Array.from({ length: 12 }, (_, i) => ({
+    city: 'Village ' + i, result_type: 'city', country: 'India', lat: 20 + i, lon: 75,
+    datasource: { sourcename: 'openstreetmap' },
+  })) }))
+  const response = await app.request('/cities?q=Village', {}, env)
+  expect((await response.json()).cities).toHaveLength(8)
+})
+
+test('route lookup returns empty real matches and fails closed on provider outage', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ results: [] }))
+  const empty = await app.request('/cities?q=Somewhere', {}, env)
+  expect(await empty.json()).toEqual({ cities: [] })
+  vi.stubGlobal('fetch', async () => new Response('', { status: 429 }))
+  expect((await app.request('/cities?q=Somewhere', {}, env)).status).toBe(503)
+  expect((await app.request('/cities?q=Somewhere', {}, { PLACES_PROVIDER: 'fixture' })).status).toBe(503)
+})
+
 test('places preserve verifiable weekly hours, split shifts and overnight closings', async () => {
   const properties = {
     name: 'Test museum', place_id: '1', lat: 26.9, lon: 75.8, categories: ['entertainment.museum'],
