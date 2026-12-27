@@ -15,9 +15,26 @@ function load(){
   }).catch(e=>{loader=undefined;throw e;});
   return loader;
 }
+// A fresh browser may still be installing its offline shell when the
+// traveler scans the first ticket. Give the active worker a bounded chance to
+// claim this page so the lazy modules can be reused on the next offline visit.
+// Browsers without service-worker support can still scan online.
+async function waitForOfflineController(){
+  if(!('serviceWorker' in navigator)||navigator.serviceWorker.controller)return;
+  const workers=navigator.serviceWorker;
+  await new Promise<void>(resolve=>{
+    let timer:ReturnType<typeof setTimeout>;
+    const finish=()=>{clearTimeout(timer);workers.removeEventListener('controllerchange',changed);resolve();};
+    const changed=()=>{if(workers.controller)finish();};
+    timer=setTimeout(finish,5000);
+    workers.addEventListener('controllerchange',changed);
+    changed();
+  });
+}
 export async function recognizeTicket(ticket:Ticket){
   const blob=await getBrowserTicket(ticket);
   if(!blob)throw Error('Private file missing.');
+  await waitForOfflineController();
   await load();
   return window.wayfinderOcr!(blob);
 }

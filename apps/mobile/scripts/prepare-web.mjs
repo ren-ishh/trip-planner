@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createOfflineWorker } from './offline-shell.mjs';
 import { copyFile, readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 import { createRequire } from 'node:module';
@@ -51,46 +52,7 @@ const publicPaths = (await list(dist))
   .filter(path => /^\/(assets\/|_expo\/static\/)/.test(path) ||
     ['/index.html','/favicon.ico','/manifest.webmanifest','/wayfinder-icon.png','/register-sw.js','/web-viewport.js','/maplibre-gl-csp-worker.js'].includes(path))
   .sort();
-const version = createHash('sha256').update(html).update(JSON.stringify(publicPaths)).update(viewport).update(await readFile(resolve(dist,'ocr/loader.js'))).update(await readFile(resolve('..','..','package-lock.json'))).update('wayfinder-shell-v3').digest('hex').slice(0, 16);
-// Only published static files are cached. User documents, group requests and
-// the external worker API are never stored in the service worker cache.
-const sw = `
-const cacheName = 'wayfinder-shell-${version}';
-const assets = ${JSON.stringify(publicPaths)};
-const paths = new Set(assets);
-self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
-});
-self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key =>
-    key.startsWith('wayfinder-shell-') && key !== cacheName).map(key => caches.delete(key)))));
-});
-self.addEventListener('fetch', event => {
-  const req = event.request;
-  const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (req.mode === 'navigate') {
-    if (url.pathname === '/' || /^\\/(trip\\/|explore$|vault$|checklist$)/.test(url.pathname)) {
-      event.respondWith(fetch(req).catch(() => caches.open(cacheName).then(cache => cache.match('/index.html'))));
-    }
-    return;
-  }
-  if (url.pathname.startsWith('/ocr/') && !url.search) {
-    const allowed = ${JSON.stringify(ocrFiles.map(([,target])=>target).concat("loader.js").map(s=>"/ocr/"+s))};
-    if (!allowed.includes(url.pathname)) return;
-    event.respondWith(caches.open(cacheName).then(async cache => {
-      const hit = await cache.match(req);
-      if (hit) return hit;
-      const response = await fetch(req);
-      if (response.ok) await cache.put(req,response.clone()).catch(()=>{});
-      return response;
-    }));
-    return;
-  }
-  if (!paths.has(url.pathname) || url.search) return;
-  if (url.pathname === '/index.html') return;
-  event.respondWith(caches.open(cacheName).then(cache => cache.match(req).then(hit => hit || fetch(req))));
-});
-`;
+const version = createHash('sha256').update(html).update(JSON.stringify(publicPaths)).update(viewport).update(await readFile(resolve(dist,'ocr/loader.js'))).update(await readFile(resolve('..','..','package-lock.json'))).update(await readFile(resolve('scripts/offline-shell.mjs'))).update('wayfinder-shell-v4').digest('hex').slice(0, 16);
+const sw = createOfflineWorker(version, publicPaths, ocrFiles.map(([,target])=>'/ocr/'+target).concat('/ocr/loader.js'));
 await writeFile(resolve(dist, 'sw.js'), sw);
 console.log('Prepared offline browser shell (' + publicPaths.length + ' static files).');
