@@ -1,4 +1,5 @@
-import { Alert, Linking, View } from 'react-native';
+import { Linking, View } from 'react-native';
+import { Alert } from '@/services/dialog';
 import type { useDiscovery } from '@/services/places';
 import { colors } from '@/theme/tokens';
 import { IconButton, Txt, ui } from './Wayfinder';

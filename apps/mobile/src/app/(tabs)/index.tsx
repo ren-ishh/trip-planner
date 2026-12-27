@@ -2,7 +2,8 @@ import { TripShortcuts } from '@/components/TripShortcuts';
 import { Distance } from '@/components/Distance';
 import { savePreferences, usePreferences } from '@/services/preferences';
 import { useState, useCallback, useMemo } from 'react';
-import { Alert, FlatList, Image, ScrollView, View, type ListRenderItem } from 'react-native';
+import { FlatList, Image, ScrollView, View, type ListRenderItem } from 'react-native';
+import { Alert } from '@/services/dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
@@ -257,7 +258,7 @@ export default function Trips() {
   const handleDelete = useCallback((id: string, title: string) => {
     Alert.alert('Delete this trip?', 'This removes the itinerary, saved places, tickets and checklist for “' + title + '”.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { void remove(id); } },
+      { text: 'Delete', style: 'destructive', onPress: () => { void remove(id).then((ok) => { if (!ok) Alert.alert('Could not delete trip', useTripStore.getState().error ?? 'Try again.'); }); } },
     ]);
   }, [remove]);
 

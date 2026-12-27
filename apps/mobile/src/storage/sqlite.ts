@@ -4,6 +4,8 @@ import { emptyKit, kitSchema, type Kit } from '../services/journey';
 import * as Shared from '@trip/shared';
 import { parsePlace, summarySchema, type Plan, type Item } from '../store/plan';
 import * as SQLite from 'expo-sqlite';
+import { adaptDatabase, prepareDatabase } from './databasePlatform';
+import type { LocalDatabase } from './serializedDatabase';
 
 /**
  * Local, offline-first storage. Every trip / itinerary mutation is written here
@@ -14,9 +16,9 @@ import * as SQLite from 'expo-sqlite';
 const DATABASE_NAME = 'trip-planner.db';
 const SCHEMA_VERSION = 3;
 
-let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+let dbPromise: Promise<LocalDatabase> | null = null;
 
-export function getDb(): Promise<SQLite.SQLiteDatabase> {
+export function getDb(): Promise<LocalDatabase> {
   if (!dbPromise) {
     dbPromise = openAndMigrate().catch((error: unknown) => {
       dbPromise = null;
@@ -26,15 +28,16 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise;
 }
 
-async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
-  const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
+async function openAndMigrate(): Promise<LocalDatabase> {
+  await prepareDatabase();
+  const db = adaptDatabase(await SQLite.openDatabaseAsync(DATABASE_NAME));
   await db.execAsync('PRAGMA journal_mode = WAL;');
   await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   await migrate(db);
   return db;
 }
 
-export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
+export async function migrate(db: LocalDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
   if ((row?.user_version ?? 0) >= SCHEMA_VERSION) return;
 
@@ -215,7 +218,7 @@ function mapTrip(row: TripRow, destinations: Shared.Destination[]): Shared.Trip 
 // The former Checklist tab kept an independent list. Move it once, in one
 // transaction, and keep previously device-only tasks out of backup and group sync.
 const legacyList = z.array(z.object({ text: z.string(), done: z.boolean() }));
-async function mergeChecklist(db: SQLite.SQLiteDatabase, id: string, kit?: Kit) {
+async function mergeChecklist(db: LocalDatabase, id: string, kit?: Kit) {
   const key = 'checklist/' + id;
   if ((await getMeta(key)) === null) return kit;
   let result = kit;

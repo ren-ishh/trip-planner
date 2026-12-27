@@ -107,11 +107,11 @@ export function ConnectionButton({ compact = false }: { compact?: boolean }) {
                 onPress={update}
               />
             ) : (
-              <Txt kind="bodySm">This build doesn’t receive preview updates.</Txt>
+              <Txt kind="bodySm">{Platform.OS === 'web' ? 'Close all Wayfinder tabs and reopen to get the latest web version.' : 'This build doesn’t receive preview updates.'}</Txt>
             )}
             <View style={[ui.line, { paddingTop: 14, gap: 6 }]}>
               <Txt kind="titleMd">Trips on this device · {count}</Txt>
-              <Txt kind="bodySm">Your saved trips, visits and checklists work offline. Open Travel → Vault to prepare an offline PDF. Live searches and group updates require a connection.</Txt>
+              <Txt kind="bodySm">{Platform.OS === 'web' ? 'Your local trips work offline once the browser shell is cached. In Travel → Vault, download an itinerary or open the print view to save as PDF. Live searches and group updates require a connection.' : 'Your saved trips, visits and checklists work offline. Open Travel → Vault to prepare an offline PDF. Live searches and group updates require a connection.'}</Txt>
             </View>
           </Sheet>
         </Modal>

@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Alert, Share, Switch, View } from 'react-native';
+import { Platform, Switch, View } from 'react-native';
+import { Alert } from '@/services/dialog';
+import { shareText } from '@/services/shareText';
 import { invitation, syncGroup, useGroups } from '@/services/group';
 import { ActionButton } from './ActionButton';
 import { GroupBudgetCheck } from './GroupBudgetCheck';
@@ -14,9 +16,7 @@ export function GroupPanel({ openBookings, openChecklist }: { openBookings: () =
   const [tasks, setTasks] = useState(false);
   const invite = async (role: 'viewer' | 'collaborator') => {
     try {
-      await Share.share({
-        message: trip.title + ' · ' + role + ' link\n' + (await invitation(id, role)),
-      });
+      await shareText(trip.title + ' · ' + role + ' link\n' + (await invitation(id, role)));
     } catch {
       Alert.alert('Couldn’t share this link.');
     }
@@ -42,6 +42,11 @@ export function GroupPanel({ openBookings, openChecklist }: { openBookings: () =
         Anyone with the link can open the plan without an account for 14 days. Keep collaborator
         links within your group.
       </Txt>
+      {Platform.OS === 'web' && (
+        <Txt kind="bodySm">
+          Group link keys stay in this browser profile, not the mobile keychain. Revoke links before clearing site data or using a shared computer.
+        </Txt>
+      )}
       <View style={[ui.card, { padding: 16, gap: 10 }]}>
         <Txt kind="titleMd">{trip.title}</Txt>
         <Txt kind="bodySm">

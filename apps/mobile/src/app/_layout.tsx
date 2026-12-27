@@ -24,6 +24,7 @@ export default function RootLayout() {
   });
   const hydrate = useTripStore((s) => s.hydrate);
   const status = useTripStore((s) => s.status);
+  const libraryError = useTripStore((s) => s.error);
   useEffect(() => {
     void loadPreferences().catch(() => {});
     void hydrate();
@@ -35,7 +36,7 @@ export default function RootLayout() {
         <EmptyState
           icon="luggage"
           title="Can’t open your trips"
-          detail="Your saved trips couldn’t be loaded. Try again without clearing app data."
+          detail={libraryError ?? "Your saved trips couldn’t be loaded. Try again without clearing app data."}
         >
           <ActionButton label="Try again" onPress={hydrate} />
         </EmptyState>

@@ -1,7 +1,8 @@
 import { haversineKm } from '@trip/optimizer';
 import { localGuide } from '@/services/guide';
 import { useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Platform, View } from 'react-native';
+import { CorsPhoto } from './CorsPhoto';
 import { photoUrl } from '@/services/api';
 import type { Stop } from '@/store/plan';
 import { colors as c } from '@/theme/tokens';
@@ -36,6 +37,9 @@ export function Photo({ place, city, size = 88 }: { place: Stop; city?: string; 
   const source = uri && failed !== uri ? { uri } :
     landmark && Object.hasOwn(pictures, landmark.name) ? pictures[landmark.name] : undefined;
   const style = { width: size, height: size, borderRadius: 12, backgroundColor: c.sand };
+  if (uri && failed !== uri && Platform.OS === 'web') return (
+    <CorsPhoto uri={uri} label={place.name} width={size} height={size} fit="cover" onError={() => setFailed(uri)} />
+  );
   if (source) return <Image source={source} style={style} onError={() => setFailed(uri ?? '')} />;
   return (
     <View style={[style, { alignItems: 'center', justifyContent: 'center' }]}>

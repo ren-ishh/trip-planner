@@ -1,9 +1,11 @@
 import { preparation, emptyKit, kitSchema, segmentsFor, type Kit } from '../services/journey';
 import { Trip, OpeningPeriod, type Destination } from '@trip/shared';
 import { randomUUID } from 'expo-crypto';
+import { prepareTripRemoval } from '../services/tripRemoval';
 import { create } from 'zustand';
 import { getCurrentUserId } from '../services/identity';
 import * as db from '../storage/sqlite';
+import { BrowserStorageError } from '../storage/serializedDatabase';
 import { dayCount, diffDays } from '../utils/dateHelpers';
 import { PlanningConflict, optimizePlan, parsePlace, type Plan, type Stop } from './plan';
 
@@ -109,7 +111,10 @@ export const useTripStore = create<State>((set, get) => {
         });
       } catch (error) {
         console.warn('Unable to open trip library', error);
-        set({ status: 'error' });
+        set({
+          status: 'error',
+          error: error instanceof BrowserStorageError ? error.message : null,
+        });
       }
     },
     applyProgress: (id, before, after) =>
@@ -211,6 +216,7 @@ export const useTripStore = create<State>((set, get) => {
       }),
     remove: (id) =>
       run(async () => {
+        await prepareTripRemoval(get().plans.find((p) => p.trip.id === id));
         await db.deleteTrip(id);
         set((s) => ({ plans: s.plans.filter((p) => p.trip.id !== id) }));
       }),
