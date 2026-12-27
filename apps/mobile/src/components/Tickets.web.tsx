@@ -52,9 +52,12 @@ export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: s
   const file = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState<Ticket>();
   const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const [dragging,setDragging] = useState(false);
   const [message, setMessage] = useState('');
   async function attach(input?: File) {
-    if (!input || busy) return;
+    if (!input || writing.current) return;
+    writing.current=true;
     setBusy(true);
     setMessage('');
     let ticket: Ticket | undefined;
@@ -66,7 +69,7 @@ export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: s
       if (ticket) await deleteBrowserTicket(ticket).catch(() => {});
       setMessage(error instanceof Error ? error.message : 'Private browser storage is unavailable.');
     } finally {
-      setBusy(false);
+      writing.current=false;setBusy(false);
     }
   }
   async function remove(ticket: Ticket) {
@@ -101,9 +104,15 @@ export function Tickets({ parent, label = 'Trip' }: { parent?: string; label?: s
           event.currentTarget.value = '';
           void attach(input);
         }} />
-      <Tap onPress={() => file.current?.click()} disabled={busy} accessibilityRole="button">
-        <Txt kind="labelMd">{busy ? 'Working…' : 'Attach private ticket'}</Txt>
-      </Tap>
+      <div tabIndex={0} aria-label="Drop or paste private ticket" onDragOver={e=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)}
+        onDrop={e=>{e.preventDefault();setDragging(false);const f=e.dataTransfer.files[0];if(f)void attach(f);}}
+        onPaste={e=>{const typed=e.clipboardData.files[0];const item=Array.from(e.clipboardData.items).find(i=>i.kind==='file');const f=typed??item?.getAsFile();if(f){e.preventDefault();void attach(f);}}}
+        style={{border:dragging?'1px solid #a94425':'1px dashed #ebe7df',borderRadius:12,padding:'4px 10px'}}>
+        <Tap onPress={() => file.current?.click()} disabled={busy} accessibilityRole="button">
+          <Txt kind="labelMd">{busy ? 'Working…' : 'Attach private ticket'}</Txt>
+          <Txt kind="labelSm">Choose a file, drop it here or paste a screenshot.</Txt>
+        </Tap>
+      </div>
       <Txt kind="labelSm">PDF, JPG or PNG up to 15 MB. This copy stays in this browser.</Txt>
       {!!message && <Txt accessibilityLiveRegion="polite">{message}</Txt>}
       {active && <TicketReader ticket={active} close={() => setActive(undefined)} />}

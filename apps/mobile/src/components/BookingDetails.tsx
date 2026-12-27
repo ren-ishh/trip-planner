@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Alert } from '@/services/dialog';
 import { HHMM } from '@trip/shared';
-import { blankLeg, clock, segmentsFor, timing, type Leg, type Segment } from '@/services/journey';
+import { blankLeg, clock, minute, travelSegments, timing, journeyOptions, type JourneyOptions, type Leg, type Segment } from '@/services/journey';
 import { useTripStore } from '@/store/tripStore';
 import { formatDuration, shortDate } from '@/utils/dateHelpers';
 import { ActionButton } from './ActionButton';
@@ -10,23 +10,24 @@ import { Tickets } from './Tickets';
 import { usePlan } from './TripContext';
 import { Field, Icon, Sheet, Tap, Txt, ui } from './Wayfinder';
 
-export function TravelTime({ s, leg }: { s: Segment; leg: Leg }) {
-  const info = timing(s, leg);
+export function TravelTime({ s, leg, options }: { s: Segment; leg: Leg; options?: JourneyOptions }) {
+  const info = timing(s, leg,options);
+  const door = info.firstMileMin != null && info.lastMileMin != null;
   return (
     <View style={{ gap: 4 }}>
       {!!info.before && <Txt kind="labelMd" style={ui.sage}>
-        Be at boarding point by {clock(info.leave)}{info.leave < 0 ? ' (previous day)' : ''}
+        {door ? 'Leave your start by' : 'Be at boarding point by'} {clock(door ? info.leave : minute(leg.departure)-info.before)}{(door?info.leave:minute(leg.departure)-info.before)<0?' (previous day)':''}
       </Txt>}
       {info.total === null || info.ready === null ? (
         <Txt kind="bodySm">Arrival unknown. Add the time on your ticket to reserve travel time.</Txt>
       ) : (
         <>
-          <Txt kind="labelMd" style={ui.sage}>Estimated journey + buffers · {formatDuration(info.total)}</Txt>
+          <Txt kind="labelMd" style={ui.sage}>{door ? "Door-to-door estimate" : "Estimated journey + buffers"} · {formatDuration(info.total)}</Txt>
           {!!info.before && (
             <Txt kind="bodySm">
               Includes {info.before} min before departure and {info.after} min after arrival. Ready by{' '}
               {clock(info.ready)}{info.ready >= 1440 ? ' (+' + Math.floor(info.ready / 1440) + ' day)' : ''}.
-              First and last mile are not included.
+              {door ? 'Includes '+info.firstMileMin+' min to boarding and '+info.lastMileMin+' min after arrival.' : 'Unknown first/last-mile time is not included.'}
             </Txt>
           )}
         </>
@@ -83,7 +84,7 @@ export function BookingDetails({ parent, close }: { parent: string; close: () =>
   const { editKit, busy, error } = useTripStore();
   const record = kit?.bookings?.[parent];
   const transport = parent.startsWith('leg/');
-  const s = segmentsFor(trip).find(
+  const s = travelSegments(trip,kit).find(
     (s) => parent === (transport ? 'leg/' + s.id : 'stay/' + s.to.id),
   );
   const leg = s && kit?.legs[s.id];
@@ -95,10 +96,11 @@ export function BookingDetails({ parent, close }: { parent: string; close: () =>
     !s ||
     (transport
       ? !leg || leg.mode !== record.mode || record.date !== s.date
-      : record.date !== timing(s, leg ?? blankLeg()).checkIn);
+      : record.date !== timing(s, leg ?? blankLeg(),journeyOptions(kit,s,leg??blankLeg())).checkIn);
   const valid =
     !stale &&
-    (!transport || (HHMM.safeParse(arrival).success && HHMM.safeParse(departure).success));
+    (!transport || (HHMM.safeParse(arrival).success && HHMM.safeParse(departure).success &&
+       !!(s && leg && timing(s,{ ...leg, arrival, departure },journeyOptions(kit,s,leg)).arrival!==null)));
   async function save() {
     if (!valid || !s || !record) return;
     if (
@@ -172,7 +174,7 @@ export function BookingDetails({ parent, close }: { parent: string; close: () =>
                 />
               </View>
             </View>
-            {valid && leg && s && <TravelTime s={s} leg={{ ...leg, departure, arrival }} />}
+            {valid && leg && s && <TravelTime s={s} leg={{ ...leg, departure, arrival }} options={journeyOptions(kit,s,leg)} />}
             <Txt kind="bodySm">
               An earlier arrival means the next day. Saving adjusts sightseeing around this journey.
             </Txt>

@@ -1,4 +1,4 @@
-import { emptyKit, minute, timing, segmentsFor, type Kit } from '../services/journey';
+import { emptyKit, journeyOptions, minute, timing, segmentsFor, returnLegSegment, type Kit } from '../services/journey';
 import {
   optimize,
   travelMinutes,
@@ -117,11 +117,11 @@ function availableSegments(plan: Plan) {
     const anchor = plan.kit?.stays[stop.to.id]?.location ?? segment.anchor;
     const next = route[route.indexOf(stop) + 1];
     const outbound = next && plan.kit?.legs[next.id];
-    const inbound = leg && timing(stop, leg);
+    const inbound = leg && timing(stop, leg,journeyOptions(plan.kit,stop,leg));
     const ready =
       stop.day * 1440 + (inbound?.ready ?? (inbound ? inbound.leave + inbound.before : 0)) +
       (plan.kit?.quickPlan && inbound?.ready != null ? 60 : 0);
-    const leave = outbound ? next.day * 1440 + timing(next, outbound).leave : Infinity;
+    const leave = outbound ? next.day * 1440 + timing(next, outbound,journeyOptions(plan.kit,next,outbound)).leave : Infinity;
     const result: (typeof segment)[] = [];
     for (let i = 0; i < segment.days; i++) {
       const offset = segment.offset + i;
@@ -132,8 +132,11 @@ function availableSegments(plan: Plan) {
       const dayStartMin = Math.max(segment.dayStartMin, ready - offset * 1440);
       // On a same-day round trip, don't schedule sightseeing beyond the
       // suggested return departure (or at all if the return time is unknown).
+      const returned=plan.kit?.legs.return;
+      const back=returnLegSegment(plan.trip);
       const returnLimit = quick?.roundTrip && dayCount(plan.trip.startDate, plan.trip.endDate) === 1
-        ? quick.returning?.departure ? minute(quick.returning.departure) - 90 : 0
+        ? returned ? timing(back,returned,journeyOptions(plan.kit,back,returned)).leave - 60 :
+          quick.returning?.departure ? minute(quick.returning.departure) - 90 : 0
         : Infinity;
       const dayEndMin = Math.min(segment.dayEndMin, leave - offset * 1440, returnLimit);
       if (dayStartMin >= dayEndMin) continue;

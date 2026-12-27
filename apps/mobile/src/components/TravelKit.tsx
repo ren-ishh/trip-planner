@@ -12,13 +12,18 @@ import { useTripStore } from '@/store/tripStore';
 import {
   beginBooking,
   timing,
+  journeyOptions,
+  pitStopsFor,
+  removePitStop,
+  evEstimate,
+  type PitStop,
   blankLeg,
   booking,
   serviceSearch,
   mapRoute,
   drive,
   modes,
-  segmentsFor,
+  travelSegments,
   type Segment,
   type Leg,
 } from '@/services/journey';
@@ -36,16 +41,20 @@ import { Chip, Field, Icon, IconButton, Tap, Txt, ui } from './Wayfinder';
 const card = [ui.card, { paddingHorizontal: 16, paddingTop: 14, gap: 8 }];
 type Editor = 'leg' | 'meal' | 'stay';
 type Scope = 'transport' | 'stays';
-function Journey({ s, show, scope, index, total }: { scope?: Scope; s: Segment; show: (kind: Editor, mode?: Leg['mode']) => void; index: number; total: number }) {
+function Journey({ s, show, scope, index, total }: { scope?: Scope; s: Segment; show: (kind: Editor, mode?: Leg['mode'], meal?: PitStop['type']) => void; index: number; total: number }) {
   const { trip, kit } = usePlan();
   const edit = useTripStore((state) => state.editKit);
   const leg = kit?.legs[s.id];
   const stay = kit?.stays[s.to.id];
   const transfer = kit?.transferPoints?.[s.id];
   const matchingTransfer = transfer?.mode === leg?.mode ? transfer : undefined;
-  const bookingRecord = kit?.bookings?.['leg/' + s.id];
+  const oldBooking = kit?.bookings?.['leg/' + s.id];
+  const bookingRecord = oldBooking?.date === s.date && oldBooking.mode === leg?.mode ? oldBooking : undefined;
+  const meals=pitStopsFor(kit,s.id);
   const car = leg?.mode === 'own_vehicle' && drive(s, leg);
-  const info = leg && timing(s, leg);
+  const info = leg && timing(s, leg,journeyOptions(kit,s,leg));
+  const ev=leg&&journeyOptions(kit,s,leg)?.ev;
+  const electric=car&&ev?evEstimate(car.km,ev):undefined;
   const nights = info?.nights ?? s.to.nights;
   const title = s.from.name + ' → ' + s.to.name;
   function remove(kind: Editor) {
@@ -59,10 +68,11 @@ function Journey({ s, show, scope, index, total }: { scope?: Scope; s: Segment; 
             const legs = { ...k.legs },
               stays = { ...k.stays };
             const transferPoints = { ...k.transferPoints };
+            const journeyOptions = { ...k.journeyOptions };
             if (kind === 'stay') delete stays[s.to.id];
-            if (kind === 'leg') { delete legs[s.id]; delete transferPoints[s.id]; }
+            if (kind === 'leg') { delete legs[s.id]; delete transferPoints[s.id]; delete journeyOptions[s.id]; }
             if (kind === 'meal') legs[s.id] = { ...legs[s.id], meal: undefined };
-            return { ...k, legs, stays, transferPoints };
+            return { ...k, legs, stays, transferPoints, journeyOptions };
           }),
       },
     ]);
@@ -121,14 +131,15 @@ function Journey({ s, show, scope, index, total }: { scope?: Scope; s: Segment; 
                 {modes[leg.mode]} {leg.train ?? ''} · {leg.departure}
                 {leg.arrival && ' → ' + leg.arrival}
               </Txt>
-              {car && (
+              {electric && <Txt kind="bodySm">{electric.stops} estimated charging stops · {formatDuration(electric.chargeMinutes)} charging · verify live chargers.</Txt>}
+              {car && !electric && (
                 <Txt kind="bodySm">
                   <Distance km={car.km} /> · {formatDuration(car.minutes)} · ₹
                   {car.cost.toLocaleString('en-IN')}{' '}
                   {leg.toll == null ? 'before tolls' : 'incl. tolls'}
                 </Txt>
               )}
-              {!car && <TravelTime s={s} leg={leg} />}
+              {!car && <TravelTime s={s} leg={leg} options={journeyOptions(kit,s,leg)} />}
               {!car && !matchingTransfer && <Txt kind="bodySm" style={ui.accent}>Add a boarding station and arrival point to complete this leg.</Txt>}
               {car && leg.road && <MapCredits />}
               <ActionButton
@@ -139,6 +150,7 @@ function Journey({ s, show, scope, index, total }: { scope?: Scope; s: Segment; 
                   if (leg.mode === 'own_vehicle') openLink(booking('road', s, leg));
                   else if (!matchingTransfer) show('leg', leg.mode);
                   else if (bookingRecord) openLink(serviceSearch(s, leg, matchingTransfer));
+                  else if(oldBooking) Alert.alert('Outdated booking record','Remove or update the old record in Bookings before creating another.');
                   else await edit(trip.id, (k) => beginBooking(k, s, 'leg', leg));
                 }}
               />
@@ -160,39 +172,33 @@ function Journey({ s, show, scope, index, total }: { scope?: Scope; s: Segment; 
       )}
       {scope !== 'stays' && car && (
         <View style={card}>
-          {entry('meal', leg.meal?.name ?? 'Add a meal stop', !!leg.meal)}
-          {leg.meal && (
-            <>
-              <Txt kind="bodySm">
-                {leg.meal.type} · {leg.meal.time}
-              </Txt>
-              {leg.meal.osm && <MapCredits />}
-              <ActionButton
-                secondary
-                label="Directions to meal"
-                icon="near_me"
-                onPress={() => {
-                  const meal = leg.meal!;
-                  openLink(
-                    meal.location
-                      ? directionsLink(meal.location)
-                      : booking('food', s, leg, meal.name),
-                  );
-                }}
-              />
-            </>
-          )}
-          <Tickets parent={'meal/' + s.id} label={'Meal · ' + title} />
+          <View style={ui.row}><Icon name="restaurant" color={colors.accent}/><Txt kind="titleMd" style={ui.flex}>Meal stops</Txt></View>
+          <Txt kind="bodySm">Optional stops along your route. Amenities and live opening must be verified.</Txt>
+          {meals.map(meal=><View key={meal.type} style={[ui.line,{gap:7,paddingTop:8}]}>
+            <View style={ui.between}>
+              <Tap style={ui.flex} onPress={()=>show('meal',undefined,meal.type)}>
+                <Txt kind="labelLg">{meal.name}</Txt><Txt kind="bodySm">{meal.type} · {meal.time}</Txt>
+              </Tap>
+              <IconButton name="delete" plain label={'Remove '+meal.type} onPress={()=>Alert.alert('Remove meal stop?','Attached private tickets remain available.',[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>void edit(trip.id,k=>removePitStop(k,s.id,meal.type))}])} />
+            </View>
+            <Txt kind="labelSm">{meal.readiness?.length?'Your notes: '+meal.readiness.join(', '):'Amenities unknown · verify in Maps'}{meal.outdated?' · Flagged outdated':''}</Txt>
+            {meal.osm&&<MapCredits />}
+            <ActionButton secondary label="Directions to meal" icon="near_me" onPress={()=>openLink(meal.location?directionsLink(meal.location):booking('food',s,leg,meal.name))} />
+            <Tickets parent={'meal/'+s.id+'/'+meal.type} label={meal.type+' · '+title}/>
+            {leg.meal?.type===meal.type&&kit?.tickets.some(t=>t.parent==='meal/'+s.id)&&<Tickets parent={'meal/'+s.id} label={'Original meal · '+title} />}
+          </View>)}
+          <View style={ui.wrap}>{(['Breakfast','Lunch','Dinner'] as const).filter(kind=>!meals.some(m=>m.type===kind)).map(kind=><Chip key={kind} label={'+ '+kind} onPress={()=>show('meal',undefined,kind)} />)}</View>
+          {!!kit?.tickets.some(t=>t.parent==='meal/'+s.id)&&!leg.meal&&<Tickets parent={'meal/'+s.id} label={'Meal · '+title} />}
         </View>
       )}
-      {scope !== 'transport' && !nights && (
+      {s.id !== 'return' && scope !== 'transport' && !nights && (
         <Txt kind="bodySm">
           {info?.nightsInTransit
             ? 'Overnight transit · no hotel night needed.'
             : 'Day visit · no hotel night planned.'}
         </Txt>
       )}
-      {scope !== 'transport' && !!nights && (
+      {s.id !== 'return' && scope !== 'transport' && !!nights && (
         <View style={card}>
           {entry('stay', stay?.name ?? 'Stay in ' + s.to.name, !!stay)}
           <Txt kind="bodySm">
@@ -213,7 +219,7 @@ function Journey({ s, show, scope, index, total }: { scope?: Scope; s: Segment; 
             onPress={async () => {
               const value = leg ?? blankLeg();
               if (await edit(trip.id, (k) => beginBooking(k, s, 'stay', value)))
-                openLink(booking('stay', s, value, stay?.name));
+                openLink(booking('stay', s, value, stay?.name,journeyOptions(kit,s,value)));
             }}
           />
           <Tickets parent={'stay/' + s.to.id} label={'Stay · ' + s.to.name} />
@@ -370,7 +376,7 @@ export function Checklist() {
 
 export function TravelKit({ scope }: { scope?: Scope } = {}) {
   const { trip, kit } = usePlan();
-  const route = segmentsFor(trip);
+  const route = travelSegments(trip,kit).filter(s=>scope!=='stays'||s.id!=='return');
   const planned = route.filter((s) => !!kit?.legs[s.id]).length;
   const { section } = useLocalSearchParams<{ section?: string }>();
   // Route parameters are the source of truth so a deep link from Timeline
@@ -378,7 +384,7 @@ export function TravelKit({ scope }: { scope?: Scope } = {}) {
   const active = !scope && section && ['Bookings', 'Checklist', 'Vault', 'Group'].includes(section)
     ? section : 'Bookings';
   const setActive = (next: string) => router.setParams({ section: next });
-  const [editor, setEditor] = useState<{ s: Segment; kind: Editor; initialMode?: Leg['mode'] }>();
+  const [editor, setEditor] = useState<{ s: Segment; kind: Editor; initialMode?: Leg['mode']; meal?: PitStop['type'] }>();
   const [parent, details] = useState<string>();
   const close = () => setEditor(undefined);
   return (
@@ -423,7 +429,7 @@ export function TravelKit({ scope }: { scope?: Scope } = {}) {
             <BookingTray scope={scope ?? 'transport'} show={details} />
             {route.map((s, index) => (
               <Journey scope={scope ?? 'transport'} key={s.id} s={s} index={index} total={route.length}
-                show={(kind, initialMode) => setEditor({ s, kind, initialMode })} />
+                show={(kind, initialMode,meal) => setEditor({ s, kind, initialMode,meal })} />
             ))}
             <Txt kind="bodySm">
               Booking sites open separately. Confirmations and payments happen there.
@@ -457,7 +463,7 @@ export function TravelKit({ scope }: { scope?: Scope } = {}) {
         (editor.kind === 'leg' ? (
           <TransportEditor s={editor.s} close={close} initialMode={editor.initialMode} />
         ) : (
-          <NearbyEditor s={editor.s} kind={editor.kind} close={close} />
+          <NearbyEditor s={editor.s} kind={editor.kind} close={close} initialMeal={editor.meal} />
         ))}
     </View>
   );

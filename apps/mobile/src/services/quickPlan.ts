@@ -4,19 +4,15 @@ import { PlacesResponse } from '@trip/shared';
 import { z } from 'zod';
 import { apiGet, getApiBaseUrl } from './api';
 import { localGuide } from './guide';
-import { blankLeg, drive, emptyKit, roadSchema, segmentsFor, trains, type Leg, type Segment, type TransferPoints } from './journey';
+import { blankLeg, drive, emptyKit, roadSchema, segmentsFor, returnLegSegment, trains, type Leg, type Segment, type TransferPoints } from './journey';
 import { getCachedPlaces, cachePlaces } from '../storage/placeCache';
-import { dayCount } from '../utils/dateHelpers';
 import type { Stop } from '../store/plan';
 
 export type TravelPreference = 'auto' | Leg['mode'];
 export type TripInput = Omit<Trip, 'ownerId' | 'updatedAt'>;
 export type SuggestedLeg = { mode: Leg['mode']; boarding?: TransferPoints['boarding']; alighting?: TransferPoints['alighting']; searchFrom?: string; searchTo?: string; reference?: string; departure?: string; arrival?: string; roadMinutes?: number; roadKm?: number };
 
-export function returnSegment(trip: TripInput): Segment {
-  const from = trip.destinations[trip.destinations.length - 1];
-  return { from, to: { id: 'home', name: trip.originName, location: trip.origin, nights: 0, order: 0 }, date: trip.endDate, end: trip.endDate, id: 'return', day: dayCount(trip.startDate, trip.endDate) - 1 };
-}
+export const returnSegment = returnLegSegment;
 
 // Maps supply geographic points, not proof of a particular service.
 const pointsSchema = z.object({ cities: z.array(z.object({
