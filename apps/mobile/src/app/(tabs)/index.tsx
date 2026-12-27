@@ -1,3 +1,4 @@
+import { LiveTripSummary } from '@/components/LiveTripSummary';
 import { TripShortcuts } from '@/components/TripShortcuts';
 import { Distance } from '@/components/Distance';
 import { savePreferences, usePreferences } from '@/services/preferences';
@@ -188,6 +189,7 @@ function HeroCard({
           onPress={onEditPlaces}
         />
       </View>
+      <View style={{paddingHorizontal:12}}><LiveTripSummary plan={plan} /></View>
       <TripShortcuts plan={plan} />
     </View>
   );

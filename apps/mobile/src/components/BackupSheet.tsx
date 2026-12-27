@@ -1,3 +1,4 @@
+import { signInGoogle } from '@/services/googleAuth';
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { Alert } from '@/services/dialog';
@@ -9,6 +10,8 @@ import {
   pauseBackups,
   deleteBackup,
   disconnect,
+  mergeAccountCopies,
+  keepLocalLibrary,
 } from '@/services/cloud';
 import { colors } from '@/theme/tokens';
 import { ActionButton } from './ActionButton';
@@ -16,9 +19,11 @@ import { Field, Sheet, Txt, ui } from './Wayfinder';
 
 export function BackupSheet({ close }: { close: () => void }) {
   const { plans, restoreCopy, busy } = useTripStore();
-  const { email, backup, working, automatic, pending, message } = useCloud();
+  const { email, backup, working, automatic, pending, message, mergeReview } = useCloud();
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
+  const [googleBusy,setGoogleBusy]=useState(false);
+  const [googleError,setGoogleError]=useState('');
   const disabled = busy || working;
 
   function auth(action: 'signup' | 'login') {
@@ -58,9 +63,9 @@ export function BackupSheet({ close }: { close: () => void }) {
       {!email ? (
         <>
           <Txt style={ui.muted}>Sign in to back up your trips or restore a saved copy.</Txt>
-          <Txt kind="bodySm">
-            Preview accounts require your Supabase team email. Use a separate Wayfinder password.
-          </Txt>
+          <ActionButton secondary label="Continue with Google" loading={googleBusy} disabled={disabled} onPress={()=>{setGoogleBusy(true);setGoogleError('');void signInGoogle().catch(e=>setGoogleError(e instanceof Error?e.message:'Google sign-in unavailable.')).finally(()=>setGoogleBusy(false));}} />
+          {!!googleError&&<Txt style={ui.accent}>{googleError}</Txt>}
+          <Txt kind="bodySm">Or use your own email and a separate Wayfinder password. Local trips stay intact.</Txt>
           <Field
             accessibilityLabel="Email"
             placeholder="Email"
@@ -99,13 +104,19 @@ export function BackupSheet({ close }: { close: () => void }) {
               ? 'Last backup · ' + new Date(backup.revision).toLocaleString()
               : 'No backup yet.'}
           </Txt>
+          {mergeReview && <View style={[ui.card,{padding:14,gap:8}]}>
+            <Txt kind="titleMd">Keep both trip libraries?</Txt>
+            <Txt kind="bodySm">This account already has trips. Restore differing account trips as separate copies and skip identical ones, or keep the device library as is. Nothing is overwritten.</Txt>
+            <ActionButton label="Merge as separate copies" loading={working} onPress={()=>void mergeAccountCopies()} />
+            <ActionButton secondary label="Keep local library" disabled={disabled} onPress={keepLocalLibrary} />
+          </View>}
           <View style={ui.between}>
             <Txt kind="labelLg" style={ui.flex}>
               Automatic backup
             </Txt>
             <Switch
               value={automatic}
-              disabled={disabled || !plans.length}
+              disabled={disabled || !plans.length || mergeReview}
               accessibilityLabel="Automatic backup"
               trackColor={{ true: colors.success }}
               onValueChange={(on) => (on ? confirm('auto') : pauseBackups())}
@@ -117,7 +128,7 @@ export function BackupSheet({ close }: { close: () => void }) {
           </Txt>
           <ActionButton
             label="Back up now"
-            disabled={disabled || !plans.length}
+            disabled={disabled || !plans.length || mergeReview}
             onPress={() => confirm('save')}
           />
           {backup && (

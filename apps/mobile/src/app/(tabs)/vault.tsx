@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { useTripStore } from '@/store/tripStore';
+import { AccountGroupInbox } from '@/components/AccountGroupSharing';
 import { IncomingTicketInbox } from '@/components/IncomingTicketInbox';
 import { TicketReader } from '@/components/Tickets';
 import type { Ticket } from '@/services/journey';
@@ -41,6 +42,7 @@ export default function Vault() {
         </Txt>
 
         <IncomingTicketInbox />
+        <AccountGroupInbox />
         {/* Trip picker */}
         <View style={{ marginBottom: 20 }}>
           <Txt kind="titleMd" style={{ color: c.onSurface, marginBottom: 8 }}>

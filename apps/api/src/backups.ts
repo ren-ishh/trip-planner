@@ -103,6 +103,37 @@ cloud.get('/confirmed', (c) => {
     </script></body></html>`)
 })
 
+// OAuth only with registered redirect destinations and PKCE. Google must
+// actually be enabled on the existing Supabase project; never fake a session.
+const googleRedirects = new Set([
+  'tripplanner://oauth-callback',
+  'https://wayfinder-trip.vercel.app/oauth-callback',
+  'https://wayfinder-trip-planner-jade.vercel.app/oauth-callback',
+]);
+cloud.post('/auth/google/start', async c => {
+  const input=z.object({redirect:z.string(),challenge:z.string().regex(/^[A-Za-z0-9_-]{43}$/)}).strict().safeParse(await c.req.json().catch(()=>null))
+  if(!input.success||!googleRedirects.has(input.data.redirect))return c.json(issue('INVALID','Unsupported sign-in callback.'),400)
+  const status=await fetch(c.env.SUPABASE_URL+'/auth/v1/settings',{headers:{apikey:c.env.SUPABASE_KEY},redirect:'error',signal:AbortSignal.timeout(7000)})
+  const settings=z.object({external:z.object({google:z.boolean()}).passthrough()}).safeParse(await status.json().catch(()=>null))
+  if(!status.ok||!settings.success||!settings.data.external.google)return c.json(issue('PROVIDER_DISABLED','Google sign-in is not configured. You can use email instead.'),503)
+  const url=new URL(c.env.SUPABASE_URL+'/auth/v1/authorize')
+  if(url.protocol!=='https:')return c.json(issue('UNAVAILABLE','Secure sign-in unavailable.'),503)
+  url.search=new URLSearchParams({provider:'google',redirect_to:input.data.redirect,code_challenge:input.data.challenge,code_challenge_method:'s256'}).toString()
+  return c.json({url:url.toString()})
+})
+cloud.post('/auth/google/exchange',async c=>{
+ const input=z.object({code:z.string().min(12).max(512),verifier:z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/)}).strict().safeParse(await c.req.json().catch(()=>null))
+ if(!input.success)return c.json(issue('INVALID','Invalid sign-in attempt.'),400)
+ const res=await fetch(c.env.SUPABASE_URL+'/auth/v1/token?grant_type=pkce',{
+  method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{apikey:c.env.SUPABASE_KEY,'Content-Type':'application/json'},
+  body:JSON.stringify({auth_code:input.data.code,code_verifier:input.data.verifier})
+ })
+ if(!res.ok)return c.json(issue('AUTH','Google sign-in expired or was cancelled. Try again.'),401)
+ const account=z.object({access_token:z.string().min(1),user:z.object({email:z.string().email()})}).safeParse(await res.json().catch(()=>null))
+ if(!account.success)return c.json(issue('AUTH','Could not verify account.'),401)
+ return c.json({token:account.data.access_token,email:account.data.user.email})
+})
+
 cloud.post('/auth/:action', async (c) => {
   const action = c.req.param('action')
   const auth = z
@@ -131,29 +162,42 @@ cloud.on(['GET', 'PUT', 'DELETE'], '/backup', async (c) => {
   const parsed = write ? plans.safeParse(await c.req.json().catch(() => null)) : null
   if (parsed && !parsed.success)
     return c.json(issue('INVALID', 'Check your trips. Back up 1–100 trips at once.'), 400)
-  // PostgREST runs as the caller. The owner defaults to auth.uid() in SQL.
+  // New clients send the exact observed revision. PostgREST PATCH
+  // predicates on it atomically, so a second device cannot overwrite a newer
+  // snapshot between a GET and PUT. Legacy clients keep their existing API.
+  const revision=c.req.header('X-Wayfinder-Revision');
+  if((write||c.req.method==='DELETE')&&revision!==undefined&&revision!=='none'&&!Number.isFinite(Date.parse(revision)))
+    return c.json(issue('INVALID','Invalid backup revision.'),400);
+  const creating=write&&revision==='none';
+  const conditional=write&&revision!==undefined&&revision!=='none';
+  const conditionalDelete=c.req.method==='DELETE'&&revision!==undefined&&revision!=='none';
   const url =
     c.env.SUPABASE_URL +
     '/rest/v1/trip_backups?select=plans,updated_at' +
-    (write ? '&on_conflict=owner_id' : '&owner_id=not.is.null')
+    (conditional||conditionalDelete ? '&updated_at=eq.'+encodeURIComponent(revision!) : write && !creating ? '&on_conflict=owner_id' : write ? '' : '&owner_id=not.is.null')
   const result = await fetch(url, {
-    method: write ? 'POST' : c.req.method,
+    method: conditional?'PATCH':write?'POST':c.req.method,
     headers: {
       apikey: c.env.SUPABASE_KEY,
       Authorization: token,
       'Content-Type': 'application/json',
-      Prefer: write ? 'resolution=merge-duplicates,return=representation' : 'return=representation',
+      Prefer: write && !conditional && !creating ? 'resolution=merge-duplicates,return=representation' : 'return=representation',
     },
     body: parsed ? JSON.stringify({ plans: parsed.data }) : undefined,
     signal: AbortSignal.timeout(9000),
   })
+  if(write&&result.status===409)return c.json(issue('CONFLICT','Your account backup changed. Review both libraries before retrying.'),409);
   if (result.status === 401 || result.status === 403) return c.json(issue('AUTH', 'Sign in again.'), 401)
   if (!result.ok)
     return c.json(issue('BACKUP_FAILED', 'Backup request failed. Check the size and try again.'), 502)
-  if (c.req.method === 'DELETE') return c.json({ deleted: true })
+  if (c.req.method === 'DELETE') {
+    if(conditionalDelete){const deleted=await result.json().catch(()=>null);if(!Array.isArray(deleted)||!deleted.length)return c.json(issue('CONFLICT','Your account backup changed. Review it before deleting.'),409)}
+    return c.json({ deleted: true })
+  }
   const [saved] = snapshot
     .array()
     .max(1)
     .parse(await result.json())
+  if(write&&revision!==undefined&&!saved)return c.json(issue('CONFLICT','Your account backup changed. Review both libraries before retrying.'),409);
   return c.json(saved ?? null)
 })
