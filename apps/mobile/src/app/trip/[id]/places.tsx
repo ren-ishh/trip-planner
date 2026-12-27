@@ -1,7 +1,7 @@
 import { RouteReview } from '@/components/RouteReview';
 import { haversineKm } from '@trip/optimizer';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTripStore } from '@/store/tripStore';
@@ -9,9 +9,11 @@ import { useDiscovery, type Choice } from '@/services/places';
 import { localGuide, matchCities } from '@/services/guide';
 import { CustomPlace } from '@/components/CustomPlace';
 import { PlaceCard } from '@/components/PlaceCard';
+import { PlacePreview } from '@/components/PlacePreview';
+import { ActionButton } from '@/components/ActionButton';
 import { usePlan } from '@/components/TripContext';
 import { UniversalSearchBar } from '@/components/UniversalSearchBar';
-import { Chip, EmptyState, Icon, Tap, Txt, ui } from '@/components/Wayfinder';
+import { Chip, EmptyState, Icon, Sheet, Tap, Txt, ui } from '@/components/Wayfinder';
 import { colors as c } from '@/theme/tokens';
 import { pluralize } from '@/utils/dateHelpers';
 
@@ -32,9 +34,15 @@ export default function Places() {
   const [destinationId, setCity] = useState<string>();
   const [filter, setFilter] = useState('');
   const [custom, setCustom] = useState(false);
+  const [detail, setDetail] = useState<Choice>();
+  const [paging, setPaging] = useState({ key: "", page: 0 });
+  const selecting = useRef(false);
   const city = trip.destinations.some((d) => d.id === destinationId) ? destinationId : undefined;
   const link = /^https?:/i.test(input.trim());
   const query = useDebouncedValue(link ? '' : input.trim().slice(0, 100), 330);
+  const pageKey = JSON.stringify([city, filter, query]);
+  const page = paging.key === pageKey ? paging.page : 0;
+  const setPage = (next: number) => setPaging({ key: pageKey, page: next });
   const discovery = useDiscovery(
     trip.destinations,
     query,
@@ -140,11 +148,27 @@ export default function Places() {
   const chips = hasRatings || filter === 'Top Rated' ? ['Top Rated', ...filters] : filters;
   if (filter === 'Top Rated') results.sort((a, b) => (b.place.rating ?? 0) - (a.place.rating ?? 0));
   const osm = results.some(({ place }) => place.source === 'osm');
+  const pageSize = 6;
+  const pageCount = Math.max(1, Math.ceil(results.length / pageSize));
+  const pageIndex = Math.min(page, pageCount - 1);
+  const pageResults = results.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize);
   const loading = waiting || states.includes('loading') || states.includes('refreshing');
   const go = () => {
     Keyboard.dismiss();
     setReview(true);
   };
+  async function togglePlace(choice: Choice, fromDetail = false) {
+    if (selecting.current || busy) return;
+    selecting.current = true;
+    Keyboard.dismiss();
+    const wasAdded = selected.has(keyFor(choice));
+    try {
+      if (await select(trip.id, choice.destination.id, choice.place)) {
+        if (fromDetail) setDetail(undefined);
+        if (plan.summary && !wasAdded) go();
+      }
+    } finally { selecting.current = false; }
+  }
   return (
     <View style={ui.page}>
       <View style={styles.tools}>
@@ -172,12 +196,12 @@ export default function Places() {
               trip.destinations.find((d) => d.id === city) ?? trip.destinations[0];
             router.push({
               pathname: '/(tabs)/explore',
-              params: { section: 'live', city: destination?.name },
+              params: { section: 'places', city: destination?.name },
             });
           }}
         >
           <Txt kind="labelMd" style={ui.accent}>
-            Browse more places and photos online
+            Explore more nearby places
           </Txt>
         </Tap>
         <ScrollView
@@ -213,8 +237,11 @@ export default function Places() {
         </ScrollView>
       </View>
       <FlatList
-        key={(city ?? '') + filter + query}
-        data={results}
+        key={(city ?? '') + filter + query + '/' + pageIndex}
+        data={pageResults}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={5}
         onRefresh={refresh}
         refreshing={filter !== 'Selected' && states.includes('refreshing')}
         keyExtractor={keyFor}
@@ -284,18 +311,21 @@ export default function Places() {
             }
           />
         }
+        ListFooterComponent={pageCount > 1 ? (
+          <View style={[ui.between, { paddingTop: 8 }]}>
+            <ActionButton secondary label="Previous" disabled={pageIndex === 0} onPress={() => setPage(pageIndex - 1)} />
+            <Txt kind="labelSm">{pageIndex + 1} of {pageCount}</Txt>
+            <ActionButton secondary label="More places" disabled={pageIndex + 1 >= pageCount} onPress={() => setPage(pageIndex + 1)} />
+          </View>
+        ) : undefined}
+        extraData={items}
         renderItem={({ item }) => (
           <PlaceCard
             choice={item}
             added={selected.has(keyFor(item))}
-            toggle={async () => {
-              if (
-                (await select(trip.id, item.destination.id, item.place)) &&
-                plan.summary &&
-                !selected.has(keyFor(item))
-              )
-                go();
-            }}
+            busy={busy}
+            onPreview={() => { Keyboard.dismiss(); setDetail(item); }}
+            toggle={() => void togglePlace(item)}
           />
         )}
       />
@@ -318,6 +348,17 @@ export default function Places() {
             <Txt kind="labelMd">Auto-Optimize</Txt>
           </Tap>
         </View>
+      )}
+      {detail && (
+        <Sheet title={detail.place.name} close={() => setDetail(undefined)} fullHeight>
+          <PlacePreview key={keyFor(detail)} choice={detail} />
+          <ActionButton
+            icon={selected.has(keyFor(detail)) ? 'check' : 'add'}
+            label={selected.has(keyFor(detail)) ? 'Remove from trip' : 'Add to trip'}
+            loading={busy}
+            onPress={() => void togglePlace(detail, true)}
+          />
+        </Sheet>
       )}
       {review && (
         <RouteReview

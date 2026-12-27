@@ -5,7 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { refreshConnection, useConnection } from './connection';
 import { haversineKm } from '@trip/optimizer';
 import { apiGet, getApiBaseUrl, ApiRequestError } from './api';
-import { cachePlaces, getCachedPlaces } from '@/storage/sqlite';
+import { cachePlaces, getCachedPlaces } from '@/storage/placeCache';
 import type { Stop } from '@/store/plan';
 
 export type Choice = { place: Stop; destination: Destination };
@@ -86,7 +86,7 @@ export function useDiscovery(
             const places = response.places.filter((p) => haversineKm(d.location, p.location) < 100);
             publish(places, response.cached ? 'serverCache' : 'live');
             // Never replay test fixtures after the server flag has been disabled.
-            if (!places.some((p) => p.source === 'fixture')) {
+            if (places.every((p) => p.source === 'osm')) {
               void cachePlaces(key, places).catch((error) =>
                 console.warn('Could not cache places', error)
               );

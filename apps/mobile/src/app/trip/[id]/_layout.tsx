@@ -141,10 +141,12 @@ export default function TripLayout() {
               {trip.title}
             </Txt>
             <Txt kind="labelSm">
-              {shortRange(trip.startDate, trip.endDate)} ·{' '}
-              <Txt kind="labelSm" style={status === 'Online' && !checking ? ui.sage : ui.muted}>
-                {checking ? 'Checking…' : status === 'Online' ? 'Last check online' : status}
-              </Txt>
+              {shortRange(trip.startDate, trip.endDate)}
+              {(Platform.OS !== 'web' || status !== 'Online') && (
+                <Txt kind="labelSm" style={status === 'Online' && !checking ? ui.sage : ui.muted}>
+                  {' · '}{checking ? 'Checking…' : status === 'Online' ? 'Last check online' : status}
+                </Txt>
+              )}
             </Txt>
           </Tap>
           <IconButton

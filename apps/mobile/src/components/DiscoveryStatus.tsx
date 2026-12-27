@@ -50,8 +50,8 @@ export function DiscoveryStatus({ discovery, waiting, osm }: Props) {
         : !choices.length
           ? 'No online matches nearby'
           : states.includes('serverCache')
-            ? 'Online · Recently saved by the server'
-            : 'Online · Live results';
+            ? 'Recently updated results'
+            : 'Live results';
   return (
     <View style={{ gap: 6 }}>
       <View style={ui.between}>

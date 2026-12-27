@@ -128,6 +128,7 @@ export function IconButton({
 export function Field(props: TextInputProps) {
   return (
     <TextInput
+      underlineColorAndroid="transparent"
       placeholderTextColor={c.onSurfaceMuted}
       selectionColor={c.accent}
       {...props}

@@ -1,4 +1,4 @@
-import { deserializeDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import { backupDatabaseAsync, deserializeDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { snapshotDatabase } from './browserSnapshot';
 import { openSnapshotStore } from './browserSnapshotStore';
 import { BrowserStorageError, serializeDatabase, type LocalDatabase } from './serializedDatabase';
@@ -55,18 +55,8 @@ export async function openLocalDatabase(name: string, migrate: (db: LocalDatabas
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const store = await openSnapshotStore();
   const saved = await store.load();
-  async function restore(bytes: Uint8Array) {
-    const connection = await deserializeDatabaseAsync(bytes, { useNewConnection: true });
-    try {
-      await connection.execAsync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-      return connection;
-    } catch (error) {
-      await connection.closeAsync().catch(() => undefined);
-      throw error;
-    }
-  }
   if (saved) {
-    const db = snapshotDatabase(await restore(saved), saved, restore, store.save);
+    const db = snapshotDatabase(await restoreBrowserDatabase(saved), saved, restoreBrowserDatabase, store.save);
     await migrate(db);
     return db;
   }
@@ -79,7 +69,7 @@ export async function openLocalDatabase(name: string, migrate: (db: LocalDatabas
   if (!appleTouch) return db;
   // Read and validate the existing file, never clear or overwrite it.
   const bytes = await source.serializeAsync();
-  const memory = await restore(bytes);
+  const memory = await restoreBrowserDatabase(bytes);
   try {
     const integrity = await memory.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check;');
     if (integrity?.quick_check !== 'ok') throw new Error('Trip library integrity check failed.');
@@ -89,5 +79,25 @@ export async function openLocalDatabase(name: string, migrate: (db: LocalDatabas
     throw error;
   }
   await source.closeAsync().catch(() => undefined);
-  return snapshotDatabase(memory, bytes, restore, store.save);
+  return snapshotDatabase(memory, bytes, restoreBrowserDatabase, store.save);
+}
+
+export async function restoreBrowserDatabase(bytes: Uint8Array) {
+  // Deserialized WASM connections can crash when SQLite must grow the
+  // deserialized buffer (reproduced with a larger real-place list and
+  // eight selected visits). Use the deserialized connection only as a
+  // read source, then let ordinary SQLite allocate all mutable pages.
+  const readOnlySource = await deserializeDatabaseAsync(bytes, { useNewConnection: true });
+  let connection: SQLiteDatabase | undefined;
+  try {
+    connection = await openDatabaseAsync(':memory:', { useNewConnection: true });
+    await backupDatabaseAsync({ sourceDatabase: readOnlySource, destDatabase: connection });
+    await connection.execAsync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+    return connection;
+  } catch (error) {
+    await connection?.closeAsync().catch(() => undefined);
+    throw error;
+  } finally {
+    await readOnlySource.closeAsync().catch(() => undefined);
+  }
 }
