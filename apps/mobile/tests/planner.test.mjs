@@ -792,3 +792,43 @@ test('account merge restores differing cloud trip once and preserves the origina
  expect(state().plans).toHaveLength(2);
  expect(state().plans.map(backupContentKey)).toHaveLength(2);
 });
+
+test('running late previews reflow, leaves pins and completed visits intact, applies and undoes atomically',async()=>{
+ const {trip}=latest();const d=trip.destinations[0];
+ for(const p of localGuide(d.name).slice(0,3))await state().select(trip.id,d.id,{...p,durationMin:45,openingHours:null});
+ await state().optimize(trip.id);
+ const initial=latest();const day=initial.items[0].dayIndex;
+ const old=dayStops(initial,day);
+ const {previewLate}=await import('../src/store/plan');
+ const preview=previewLate(initial,day,30);
+ expect(latest()).toBe(initial);
+ expect(dayStops(preview.plan,day)[0].startMin).toBeGreaterThanOrEqual(old[0].startMin+30);
+ expect(await state().applyDelay(trip.id,day,30,initial)).toBe(true);
+ expect(await state().undo(trip.id)).toBe(true);
+ expect(dayStops(latest(),day).map(s=>s.startMin)).toEqual(old.map(s=>s.startMin));
+});
+
+test('running late cannot change a pinned next visit; later pins and completed stops keep their times',async()=>{
+ const {trip}=latest();const d=trip.destinations[0];
+ for(const p of localGuide(d.name).slice(0,3))await state().select(trip.id,d.id,{...p,durationMin:20,location:d.location,openingHours:null});
+ await state().optimize(trip.id);
+ let original=latest();
+ const day=original.items[0].dayIndex;
+ const before=dayStops(original,day);
+ expect(before.length).toBeGreaterThan(1);
+ const {previewLate}=await import('../src/store/plan');
+ const {addDays}=await import('../src/utils/dateHelpers');
+ const date=addDays(trip.startDate,day);
+ const {emptyKit}=await import('../src/services/journey');
+ const first=before[0];
+ const pinned={...original,kit:{...(original.kit??emptyKit()),pins:{[first.id]:{date,start:first.startMin}}}};
+ expect(()=>previewLate(pinned,day,30)).toThrow(/pinned/i);
+ const last=before.at(-1);
+ const pinnedLater={...original,kit:{...(original.kit??emptyKit()),pins:{[last.id]:{date,start:last.startMin}}}};
+ const adjusted=previewLate(pinnedLater,day,30).plan;
+ expect(dayStops(adjusted,day).find(s=>s.id===last.id)?.startMin).toBe(last.startMin);
+ await state().toggle(trip.id,first.id);
+ original=latest();
+ const done=previewLate(original,day,30).plan;
+ expect(dayStops(done,day).find(s=>s.id===first.id)?.startMin).toBe(first.startMin);
+});

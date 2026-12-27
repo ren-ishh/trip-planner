@@ -179,9 +179,11 @@ function walk(plan: Plan, s: Window, day: number, order: Item[]) {
     const arrival = time + travelMin;
     const pin = plan.kit?.pins?.[id];
     if (pin && pin.date !== addDays(plan.trip.startDate, day)) break;
+    const delay = plan.kit?.visitDelays?.[id];
+    const notBefore = delay?.date === addDays(plan.trip.startDate,day) ? delay.notBefore : 0;
     const startMin = earliestStart(
       windowsForDay(place.openingHours, weekday),
-      Math.max(arrival, pin?.start ?? 0),
+      Math.max(arrival, pin?.start ?? 0, notBefore),
       place.durationMin,
     );
     if (startMin === null || (pin && startMin !== pin.start)) break;
@@ -247,6 +249,10 @@ function routeDays(plan: Plan, segment: Window, candidates: Item[]) {
 }
 
 export function optimizePlan(plan: Plan): Plan {
+  // Explicit optimizer review recalculates from the original pacing rules.
+  // Manual delay adjustments survive ordinary edits; a reviewed new route
+  // resets them (Undo can restore the previous adjustment).
+  if(plan.kit?.visitDelays)plan={...plan,kit:{...plan.kit,visitDelays:undefined}};
   const { trip, items } = plan;
   const scheduled = new Map<string, { dayIndex: number; position: number }>();
   let baseline = 0;
@@ -377,4 +383,43 @@ export function moveVisit(plan: Plan, itemId: string, day: number, position: num
     items = items.map(i => positions.has(i.id) ? { ...i, position: positions.get(i.id)!, updatedAt: plan.trip.updatedAt } : i);
   }
   return validateArrangement({ ...plan, items, kit: { ...(plan.kit ?? emptyKit()), orderEdited: true } });
+}
+
+export function previewLate(plan:Plan,day:number,minutes:number){
+  const total=dayCount(plan.trip.startDate,plan.trip.endDate);
+  if(!Number.isInteger(minutes)||minutes<5||minutes>360||day<0||day>=total)throw new PlanningConflict('Choose a delay between 5 and 360 minutes.');
+  const current=dayStops(plan,day);
+  const next=current.find(s=>!s.item.visited);
+  if(!next)throw new PlanningConflict('No remaining scheduled visit on this day.');
+  if(plan.kit?.pins?.[next.id])throw new PlanningConflict('The next visit is pinned. Unpin or keep that timed entry; it will not be moved automatically.');
+  const date=addDays(plan.trip.startDate,day);
+  const threshold=Math.min(1440,next.startMin+minutes);
+  let candidate:Plan={...plan,kit:{...(plan.kit??emptyKit()),orderEdited:true,visitDelays:{...plan.kit?.visitDelays,...Object.fromEntries(current.filter(s=>!s.item.visited&&!plan.kit?.pins?.[s.id]&&s.startMin>=next.startMin).map(s=>[s.id,{date,notBefore:threshold}]))}}};
+  const displaced:Item[]=[];
+  for(let retries=0;retries<=current.length;retries++){
+    try{
+      const validated=validateArrangement(candidate);
+      const revised=dayStops(validated,day);
+      if(current.some(s=>s.item.visited&&revised.find(r=>r.id===s.id)?.startMin!==s.startMin))throw new PlanningConflict('This delay would change a completed visit. Edit the next visit manually instead.');
+      return {plan:validated,displaced};
+    }catch(error){
+      if(!(error instanceof PlanningConflict))throw error;
+      let removal:Item|undefined;
+      for(const window of availableSegments(candidate).filter(s=>day>=s.offset&&day<s.offset+s.days)){
+        const order=candidate.items.filter(i=>i.dayIndex===day&&i.destinationId===window.destination.id).sort((a,b)=>a.position-b.position);
+        const fitted=walk(candidate,window,day,order);
+        const failed=order[fitted.length];
+        if(!failed)continue;
+        const free=(i:Item)=>!i.visited&&!candidate.kit?.pins?.[i.id];
+        removal=free(failed)?failed:order.slice(0,fitted.length).reverse().find(free);
+        break;
+      }
+      if(!removal)throw error;
+      displaced.push(removal);
+      const id=removal.id;
+      const delays={...candidate.kit?.visitDelays};delete delays[id];
+      candidate={...candidate,kit:{...candidate.kit!,visitDelays:delays},items:candidate.items.map(i=>i.id===id?{...i,dayIndex:total,updatedAt:plan.trip.updatedAt}:i)};
+    }
+  }
+  throw new PlanningConflict('Could not fit the remaining visits without disturbing pins.');
 }

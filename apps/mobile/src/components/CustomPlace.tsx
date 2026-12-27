@@ -1,3 +1,6 @@
+import { socialLink } from '@/services/smartTrip';
+import { apiGet } from '@/services/api';
+import { z } from 'zod';
 import { mapsPin } from '@/services/mapsLink';
 import { resolveMapsPin, shortMapsLink } from '@/services/resolveMapsLink';
 import { useState } from 'react';
@@ -22,6 +25,7 @@ export function CustomPlace({
 }) {
   const { trip } = usePlan();
   const { select, error, busy } = useTripStore();
+  const social = socialLink(initial);
   const shortLink = shortMapsLink(initial);
   const link = /^https?:/i.test(initial.trim()) || !!shortLink;
   const pin = link ? mapsPin(initial) : null;
@@ -46,6 +50,13 @@ export function CustomPlace({
     catch(e){setLinkError(e instanceof Error?e.message:'Could not expand link.');}
     finally{setResolving(false);}
   }
+  async function extractTitle(){
+    if(social?.kind!=='youtube'||resolving)return;
+    setResolving(true);setLinkError('');
+    try{const result=await apiGet('/smart/video-title',z.object({title:z.string().max(500)}),{id:social.id});setName(result.title.slice(0,100));}
+    catch{setLinkError('Video title unavailable. Enter the place name manually.');}
+    finally{setResolving(false);}
+  }
   async function add() {
     const saved = await select(trip.id, destination.id, {
       id: 'custom:' + randomUUID(),
@@ -67,13 +78,15 @@ export function CustomPlace({
   }
   return (
     <Sheet title="Add custom place" close={close}>
-      {link && (
+      {social ? <Txt kind="bodySm">Social post inspiration only. Confirm the actual place name and exact coordinates; a video title does not identify a location.</Txt> : link && (
         <Txt kind="bodySm" style={resolved ? ui.sage : ui.accent}>
           {resolved
             ? 'Google Maps pin found. Check the name and destination before adding.'
             : 'No pin found yet. Expand your short link, or enter the exact coordinates.'}
         </Txt>
       )}
+      {social?.kind==='youtube'&&<ActionButton secondary label="Use public video title" loading={resolving} onPress={()=>void extractTitle()}/>}
+      {social?.kind==='instagram'&&<Txt kind="bodySm">Instagram metadata requires provider access. Enter the place name and coordinates from the post.</Txt>}
       {!!shortLink && !resolved && <ActionButton secondary label="Expand Google Maps link" loading={resolving} onPress={()=>void expandLink()} />}
       {!!linkError && <Txt kind="bodySm" style={ui.accent}>{linkError}</Txt>}
       <Field
