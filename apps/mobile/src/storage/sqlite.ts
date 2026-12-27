@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { emptyKit, kitSchema, type Kit } from '../services/journey';
 import * as Shared from '@trip/shared';
 import { parsePlace, summarySchema, type Plan, type Item } from '../store/plan';
-import * as SQLite from 'expo-sqlite';
-import { adaptDatabase, prepareDatabase } from './databasePlatform';
+import { openLocalDatabase } from './databasePlatform';
 import type { LocalDatabase } from './serializedDatabase';
 
 /**
@@ -29,12 +28,7 @@ export function getDb(): Promise<LocalDatabase> {
 }
 
 async function openAndMigrate(): Promise<LocalDatabase> {
-  await prepareDatabase();
-  const db = adaptDatabase(await SQLite.openDatabaseAsync(DATABASE_NAME));
-  await db.execAsync('PRAGMA journal_mode = WAL;');
-  await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-  await migrate(db);
-  return db;
+  return openLocalDatabase(DATABASE_NAME, migrate);
 }
 
 export async function migrate(db: LocalDatabase): Promise<void> {

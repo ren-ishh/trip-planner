@@ -1,5 +1,6 @@
 import { preparation, emptyKit, kitSchema, segmentsFor, type Kit } from '../services/journey';
 import { Trip, OpeningPeriod, type Destination } from '@trip/shared';
+import { ZodError } from 'zod';
 import { randomUUID } from 'expo-crypto';
 import { prepareTripRemoval } from '../services/tripRemoval';
 import { create } from 'zustand';
@@ -57,7 +58,11 @@ export const useTripStore = create<State>((set, get) => {
             error:
               error instanceof PlanningConflict
                 ? error.message
-                : 'Changes could not be saved on this device. Please try again.',
+                : error instanceof BrowserStorageError
+                  ? error.message
+                  : error instanceof ZodError
+                    ? 'Check the trip details and locations before saving.'
+                    : 'Changes could not be saved. Your existing trips are unchanged. Try again or reopen Wayfinder.',
           });
           return false;
         },

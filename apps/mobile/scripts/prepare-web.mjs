@@ -14,7 +14,9 @@ const manifest = {
 };
 await writeFile(resolve(dist, 'manifest.webmanifest'), JSON.stringify(manifest));
 const html = await readFile(entry, 'utf8');
-await writeFile(entry, html.replace('</head>', '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#161514"><link rel="apple-touch-icon" href="/wayfinder-icon.png"></head>').replace('</body>', '<script src="/register-sw.js" defer></script></body>'));
+const viewport = await readFile(resolve('scripts/web-viewport.js'), 'utf8');
+await writeFile(resolve(dist, 'web-viewport.js'), viewport);
+await writeFile(entry, html.replace('</head>', '<style>html,body{margin:0;overflow:hidden;}#root{position:fixed;left:0;right:0;top:var(--wf-top,0px);height:var(--wf-height,100dvh);min-height:0;}#root input,#root textarea{font-size:max(16px,1em);}</style><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#161514"><link rel="apple-touch-icon" href="/wayfinder-icon.png"></head>').replace('</body>', '<script src="/web-viewport.js" defer></script><script src="/register-sw.js" defer></script></body>'));
 const registration = "if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});\n";
 await writeFile(resolve(dist, 'register-sw.js'), registration);
 
@@ -26,9 +28,9 @@ async function list(directory) {
 const publicPaths = (await list(dist))
   .map(file => '/' + relative(dist, file).replaceAll('\\', '/'))
   .filter(path => /^\/(assets\/|_expo\/static\/)/.test(path) ||
-    ['/index.html','/favicon.ico','/manifest.webmanifest','/wayfinder-icon.png','/register-sw.js'].includes(path))
+    ['/index.html','/favicon.ico','/manifest.webmanifest','/wayfinder-icon.png','/register-sw.js','/web-viewport.js'].includes(path))
   .sort();
-const version = createHash('sha256').update(html).update(JSON.stringify(publicPaths)).update('wayfinder-shell-v1').digest('hex').slice(0, 16);
+const version = createHash('sha256').update(html).update(JSON.stringify(publicPaths)).update(viewport).update('wayfinder-shell-v2').digest('hex').slice(0, 16);
 // Only published static files are cached. User documents, group requests and
 // the external worker API are never stored in the service worker cache.
 const sw = `

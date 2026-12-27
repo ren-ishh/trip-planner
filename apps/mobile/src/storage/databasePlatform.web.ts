@@ -1,4 +1,6 @@
-import type { SQLiteDatabase } from 'expo-sqlite';
+import { deserializeDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import { snapshotDatabase } from './browserSnapshot';
+import { openSnapshotStore } from './browserSnapshotStore';
 import { BrowserStorageError, serializeDatabase, type LocalDatabase } from './serializedDatabase';
 
 const LEASE = Symbol.for('wayfinder.localLibraryLease');
@@ -41,4 +43,51 @@ function acquire(): Promise<void> {
 
 export function adaptDatabase(db: SQLiteDatabase): LocalDatabase {
   return serializeDatabase(db);
+}
+
+// Use atomic IndexedDB snapshots on Apple touch browsers to avoid relying
+// on ongoing OPFS writes during mobile browser lifecycle changes. Keep the
+// original SQLite library intact as the migration source.
+// Once present, the snapshot is authoritative across browser sessions.
+export async function openLocalDatabase(name: string, migrate: (db: LocalDatabase) => Promise<void>) {
+  await prepareDatabase();
+  const appleTouch = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const store = await openSnapshotStore();
+  const saved = await store.load();
+  async function restore(bytes: Uint8Array) {
+    const connection = await deserializeDatabaseAsync(bytes, { useNewConnection: true });
+    try {
+      await connection.execAsync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+      return connection;
+    } catch (error) {
+      await connection.closeAsync().catch(() => undefined);
+      throw error;
+    }
+  }
+  if (saved) {
+    const db = snapshotDatabase(await restore(saved), saved, restore, store.save);
+    await migrate(db);
+    return db;
+  }
+  const source = await openDatabaseAsync(name);
+  const db = adaptDatabase(source);
+  // The browser's access-handle VFS has no WAL shared-memory support.
+  await db.execAsync('PRAGMA journal_mode = DELETE;');
+  await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  await migrate(db);
+  if (!appleTouch) return db;
+  // Read and validate the existing file, never clear or overwrite it.
+  const bytes = await source.serializeAsync();
+  const memory = await restore(bytes);
+  try {
+    const integrity = await memory.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check;');
+    if (integrity?.quick_check !== 'ok') throw new Error('Trip library integrity check failed.');
+    await store.save(bytes);
+  } catch (error) {
+    await memory.closeAsync().catch(() => undefined);
+    throw error;
+  }
+  await source.closeAsync().catch(() => undefined);
+  return snapshotDatabase(memory, bytes, restore, store.save);
 }

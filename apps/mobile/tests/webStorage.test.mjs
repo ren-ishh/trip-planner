@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, test, vi } from 'vitest';
 import { BrowserStorageError, serializeDatabase } from '../src/storage/serializedDatabase';
 import { prepareDatabase } from '../src/storage/databasePlatform.web';
+vi.mock('expo-sqlite', () => ({}));
 
 function adapter(source) {
   return {
@@ -94,4 +95,46 @@ test('browser library fails closed without locks, retries a busy tab, and acquir
     delete globalThis[lease];
     vi.unstubAllGlobals();
   }
+});
+
+test('browser snapshot transactions commit atomically and recover from a rejected durable write', async () => {
+  const { snapshotDatabase } = await import('../src/storage/browserSnapshot');
+  const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
+  const decode = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
+  const initial = encode(['existing trip']);
+  let saved = initial;
+  let fail = true;
+  let closed = 0;
+  const restore = async (bytes) => {
+    let rows = decode(bytes);
+    return {
+      execAsync: async () => {},
+      runAsync: async (_sql, name) => { rows.push(name); },
+      getFirstAsync: async () => rows[0],
+      getAllAsync: async () => [...rows],
+      withTransactionAsync: async (task) => task(),
+      serializeAsync: async () => encode(rows),
+      closeAsync: async () => { closed++; },
+    };
+  };
+  const database = snapshotDatabase(await restore(initial), initial, restore, async (bytes) => {
+    if (fail) throw new Error('quota');
+    saved = bytes;
+  });
+  await expect(database.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('insert', 'new trip');
+    await txn.runAsync('insert', 'new destination');
+  })).rejects.toThrow('quota');
+  expect(closed).toBe(1);
+  expect(await database.getAllAsync('select')).toEqual(['existing trip']);
+  expect(decode(saved)).toEqual(['existing trip']);
+  fail = false;
+  const commit = database.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('insert', 'new trip');
+    await txn.runAsync('insert', 'new destination');
+  });
+  const read = database.getAllAsync('select');
+  await commit;
+  expect(await read).toEqual(['existing trip', 'new trip', 'new destination']);
+  expect(decode(saved)).toEqual(['existing trip', 'new trip', 'new destination']);
 });
