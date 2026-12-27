@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Share, Switch, View } from 'react-native';
 import { invitation, syncGroup, useGroups } from '@/services/group';
 import { ActionButton } from './ActionButton';
+import { GroupBudgetCheck } from './GroupBudgetCheck';
 import { usePlan } from './TripContext';
 import { Txt, ui } from './Wayfinder';
 
@@ -30,6 +31,10 @@ export function GroupPanel() {
     );
   return (
     <>
+      <GroupBudgetCheck
+        key={id}
+        totalTravelers={trip.travelers.adults + trip.travelers.children + trip.travelers.seniors}
+      />
       <Txt kind="headlineMd">Travel together</Txt>
       <Txt kind="bodyMd">
         Anyone with the link can open the plan without an account for 14 days. Keep collaborator
