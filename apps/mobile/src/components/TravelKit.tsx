@@ -391,7 +391,9 @@ export function TravelKit({ scope }: { scope?: Scope } = {}) {
           </>
         )}
         {active === 'Checklist' && <Checklist />}
-        {active === 'Group' && <GroupPanel />}
+        {active === 'Group' && (
+          <GroupPanel openBookings={() => setActive('Bookings')} openChecklist={() => setActive('Checklist')} />
+        )}
         {active === 'Vault' && (
           <>
             <Txt kind="headlineMd">Private ticket vault</Txt>
