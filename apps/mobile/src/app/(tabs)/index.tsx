@@ -220,13 +220,12 @@ export default function Trips() {
 
   const openTrip = useCallback(
     (id: string) => {
-      const plan = plans.find((p) => p.trip.id === id);
       router.push({
-        pathname: plan?.summary ? '/trip/[id]/timeline' : '/trip/[id]/places',
+        pathname: '/trip/[id]/plan',
         params: { id },
       });
     },
-    [plans]
+    []
   );
 
   const loadSampleTrip = useCallback(async () => {
@@ -285,7 +284,7 @@ export default function Trips() {
             <Icon name="luggage" size={24} color={c.accentText} />
           </View>
           <Txt kind="headlineLgMobile">Where to first?</Txt>
-          <Txt kind="bodyMd" style={ui.muted}>Find places, build a route, and plan each day in one place.</Txt>
+          <Txt kind="bodyMd" style={ui.muted}>Choose where you want to go and your dates. Get a ready-to-follow trip plan.</Txt>
           <ActionButton label="Plan a trip" icon="add" onPress={createTrip} />
         </View>
       )}

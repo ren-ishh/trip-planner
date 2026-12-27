@@ -45,11 +45,13 @@ export function openLink(url: string) {
 
 export function TransportEditor({ s, close, initialMode }: { s: Segment; close: () => void; initialMode?: Leg['mode'] }) {
   const { trip, kit } = usePlan();
-  const saved = kit?.legs[s.id] ?? { ...blankLeg(), ...(initialMode ? { mode: initialMode } : {}) };
-  const [boarding, setBoarding] = useState<JourneyPoint>(() => kit?.transferPoints?.[s.id]?.mode === saved.mode ? kit.transferPoints[s.id].boarding : { name: '' });
-  const [alighting, setAlighting] = useState<JourneyPoint>(() => kit?.transferPoints?.[s.id]?.mode === saved.mode ? kit.transferPoints[s.id].alighting : { name: '' });
-  const [searchFrom, setSearchFrom] = useState(kit?.transferPoints?.[s.id]?.searchFrom ?? s.from.name);
-  const [searchTo, setSearchTo] = useState(kit?.transferPoints?.[s.id]?.searchTo ?? s.to.name);
+  const suggestion = kit?.quickPlan?.suggestions[s.id];
+  const saved = kit?.legs[s.id] ?? { ...blankLeg(), mode: initialMode ?? suggestion?.mode ?? 'own_vehicle' };
+  const matchingSuggestion = suggestion?.mode === saved.mode ? suggestion : undefined;
+  const [boarding, setBoarding] = useState<JourneyPoint>(() => kit?.transferPoints?.[s.id]?.mode === saved.mode ? kit.transferPoints[s.id].boarding : matchingSuggestion?.boarding ?? { name: '' });
+  const [alighting, setAlighting] = useState<JourneyPoint>(() => kit?.transferPoints?.[s.id]?.mode === saved.mode ? kit.transferPoints[s.id].alighting : matchingSuggestion?.alighting ?? { name: '' });
+  const [searchFrom, setSearchFrom] = useState(kit?.transferPoints?.[s.id]?.searchFrom ?? matchingSuggestion?.searchFrom ?? s.from.name);
+  const [searchTo, setSearchTo] = useState(kit?.transferPoints?.[s.id]?.searchTo ?? matchingSuggestion?.searchTo ?? s.to.name);
   const [picking, setPicking] = useState<'boarding' | 'alighting'>();
   const saving = useTripStore((state) => state.busy);
   const saveError = useTripStore((state) => state.error);

@@ -1,5 +1,6 @@
 import { usePreferences } from '@/services/preferences';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { generateQuickPlan, type TravelPreference, type TripInput } from '@/services/quickPlan';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -31,7 +32,12 @@ export function TripSetupForm({
   template?: (typeof routes)[number];
 }) {
   const trip = plan?.trip;
-  const { save, busy, error } = useTripStore();
+  const { save, saveGenerated, busy, error } = useTripStore();
+  const [advanced, setAdvanced] = useState(!!trip || !!template);
+  const [preference, setPreference] = useState<TravelPreference>('auto');
+  const [roundTrip, setRoundTrip] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const locked = useRef(false);
   const originalSuggestion = trip?.destinations.map((d) => d.name).join(' & ');
   const [title, setTitle] = useState(trip?.title === originalSuggestion ? '' : (trip?.title ?? ''));
   const [origin, setOrigin] = useState<City | undefined>(
@@ -98,10 +104,14 @@ export function TripSetupForm({
       setPicker(!origin ? 'origin' : 0);
       return;
     }
+    if (locked.current) return;
+    if (nights < 0 || nights > 60) { setMessage('Choose dates within 60 nights.'); return; }
+    locked.current = true;
+    setGenerating(!trip);
+    setMessage('');
     try {
       const id = trip?.id ?? randomUUID();
-      const ok = await save(
-        {
+      const input: TripInput = {
           id,
           title: title.trim() || suggestion,
           origin: origin.location,
@@ -112,15 +122,19 @@ export function TripSetupForm({
           travelers,
           status: trip?.status ?? 'draft',
           destinations: stops.map((stop, order) => ({ ...stop, order, nights: split[order] })),
-        },
-        seed?.destination.id
-      );
+        };
+      const ok = trip
+        ? await save(input, seed?.destination.id)
+        : await generateQuickPlan(input, preference, roundTrip, origin.region, Object.fromEntries(stops.map(s => [s.id, s.region]))).then(({ kit, selected }) => saveGenerated(input, kit, selected, seed?.destination.id));
       if (ok) {
         if (trip && router.canGoBack()) router.back();
-        else router.replace({ pathname: '/trip/[id]/places', params: { id } });
+        else router.replace({ pathname: '/trip/[id]/plan', params: { id } });
       }
     } catch {
-      setMessage('Could not save this trip. Please try again.');
+      setMessage('Could not generate this trip. Please try again.');
+    } finally {
+      locked.current = false;
+      setGenerating(false);
     }
   }
   function confirm() {
@@ -147,17 +161,23 @@ export function TripSetupForm({
           <IconButton
             name="arrow_back"
             label="Back"
+            disabled={generating || busy}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           />
           <Txt kind="headlineMd">{trip ? 'Edit trip' : 'Plan a Trip'}</Txt>
           <Txt kind="labelSm" style={{ width: 48, textAlign: 'right' }}>
-            {trip ? '' : '1 of 2'}
+            {''}
           </Txt>
         </View>
         <ScrollView
           keyboardShouldPersistTaps="handled"
+          pointerEvents={generating ? 'none' : 'auto'}
           contentContainerStyle={[ui.content, { gap: 24 }]}
         >
+          {!trip && <View style={{ gap: 6 }}>
+            <Txt kind="headlineLg">Where are we going?</Txt>
+            <Txt kind="bodyMd">Pick your route and dates. We’ll put together a travel plan and places to visit.</Txt>
+          </View>}
           <View style={styles.group}>
             <Txt kind="titleMd">Route</Txt>
             {seed && stops.some((s) => s.id === seed.destination.id) && (
@@ -181,7 +201,7 @@ export function TripSetupForm({
                     style={[ui.flex, i > 0 && ui.line, { minHeight: 68, gap: 3 }]}
                     onPress={() => setPicker(i ? i - 1 : 'origin')}
                   >
-                    <Txt kind="labelSm">{i ? 'Stop ' + i : 'Origin'}</Txt>
+                    <Txt kind="labelSm">{i ? (i === 1 ? 'To' : 'Stop ' + i) : 'From'}</Txt>
                     <Txt kind="labelLg" style={!city && ui.muted}>
                       {city?.name ?? (i ? 'Choose a destination' : 'Where from?')}
                     </Txt>
@@ -209,12 +229,12 @@ export function TripSetupForm({
                   )}
                 </View>
               ))}
-              <Tap style={[ui.line, ui.row, styles.add]} onPress={() => setPicker(stops.length)}>
+              {(advanced || stops.length > 1) && <Tap style={[ui.line, ui.row, styles.add]} onPress={() => setPicker(stops.length)}>
                 <Icon name="add" color={c.accentText} size={20} />
                 <Txt kind="labelLg" style={ui.accent}>
                   Add another stop
                 </Txt>
-              </Tap>
+              </Tap>}
             </View>
           </View>
           <View style={styles.group}>
@@ -244,6 +264,28 @@ export function TripSetupForm({
               })}
             </View>
           </View>
+          {!trip && <>
+            <View style={styles.group}>
+              <Txt kind="titleMd">Getting there</Txt>
+              <View style={[ui.wrap, { gap: 8 }]}>
+                {([['auto', 'Recommend for me'], ['train', 'Train'], ['bus', 'Bus'], ['own_vehicle', 'Drive'], ['flight', 'Flight']] as const).map(([mode, label]) => (
+                  <Tap key={mode} accessibilityState={{ selected: preference === mode }} onPress={() => setPreference(mode)}
+                    style={[styles.pace, { padding: 12 }, preference === mode && { backgroundColor: c.primary }]}>
+                    <Txt kind="labelMd" style={preference === mode && { color: c.surface }}>{label}</Txt>
+                  </Tap>
+                ))}
+              </View>
+              <Tap style={[ui.card, ui.between, { paddingHorizontal: 14 }]} onPress={() => setRoundTrip(!roundTrip)} accessibilityRole="checkbox" accessibilityState={{ checked: roundTrip }}>
+                <View style={ui.flex}><Txt kind="labelLg">Return to starting point</Txt><Txt kind="bodySm">Use the end date for the return journey.</Txt></View>
+                <Icon name={roundTrip ? 'check' : 'add'} color={c.accentText} />
+              </Tap>
+            </View>
+            <Tap style={ui.between} onPress={() => setAdvanced(!advanced)} accessibilityState={{ expanded: advanced }}>
+              <Txt kind="labelLg">{advanced ? 'Hide optional details' : 'Optional: group size, pace, extra stops'}</Txt>
+              <Icon name={advanced ? 'expand_less' : 'expand_more'} />
+            </Tap>
+          </>}
+          {(advanced || trip) && <>
           <View style={styles.group}>
             <Txt kind="titleMd">Travelers</Txt>
             <View style={[ui.card, { paddingHorizontal: 16 }]}>
@@ -332,22 +374,24 @@ export function TripSetupForm({
               placeholder={suggestion || 'Optional · use destination names'}
             />
           </View>
+          </>}
         </ScrollView>
         <View style={ui.bar}>
+          {generating && <Txt kind="bodySm">Finding real places and travel options, then arranging your days. You can use the saved plan offline.</Txt>}
           {!!(message || error) && (
             <Txt style={[ui.accent, { paddingBottom: 8 }]}>{message || error}</Txt>
           )}
           <ActionButton
-            label={trip ? 'Save changes' : 'Continue to Places'}
+            label={trip ? 'Save changes' : generating ? 'Building your plan…' : 'Generate plan'}
             end={trip ? 'check' : 'arrow_forward'}
-            loading={busy}
+            loading={busy || generating}
             onPress={confirm}
           />
         </View>
       </KeyboardAvoidingView>
       {(picker === 'origin' || typeof picker === 'number') && (
         <CityPicker
-          label={picker === 'origin' ? 'Origin' : 'Stop ' + (picker + 1)}
+          label={picker === 'origin' ? 'From' : picker === 0 ? 'To' : 'Stop ' + (picker + 1)}
           close={close}
           pick={changeCity}
         />

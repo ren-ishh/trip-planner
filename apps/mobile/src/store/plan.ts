@@ -1,4 +1,4 @@
-import { timing, segmentsFor, type Kit } from '../services/journey';
+import { minute, timing, segmentsFor, type Kit } from '../services/journey';
 import {
   optimize,
   travelMinutes,
@@ -119,13 +119,23 @@ function availableSegments(plan: Plan) {
     const outbound = next && plan.kit?.legs[next.id];
     const inbound = leg && timing(stop, leg);
     const ready =
-      stop.day * 1440 + (inbound?.ready ?? (inbound ? inbound.leave + inbound.before : 0));
+      stop.day * 1440 + (inbound?.ready ?? (inbound ? inbound.leave + inbound.before : 0)) +
+      (plan.kit?.quickPlan && inbound?.ready != null ? 60 : 0);
     const leave = outbound ? next.day * 1440 + timing(next, outbound).leave : Infinity;
     const result: (typeof segment)[] = [];
     for (let i = 0; i < segment.days; i++) {
       const offset = segment.offset + i;
+      const quick = plan.kit?.quickPlan;
+      if (quick && ((quick.roundTrip && dayCount(plan.trip.startDate, plan.trip.endDate) > 1 &&
+          offset === dayCount(plan.trip.startDate, plan.trip.endDate) - 1) ||
+          (quick.suggestions[stop.id] && inbound?.ready == null && offset === stop.day))) continue;
       const dayStartMin = Math.max(segment.dayStartMin, ready - offset * 1440);
-      const dayEndMin = Math.min(segment.dayEndMin, leave - offset * 1440);
+      // On a same-day round trip, don't schedule sightseeing beyond the
+      // suggested return departure (or at all if the return time is unknown).
+      const returnLimit = quick?.roundTrip && dayCount(plan.trip.startDate, plan.trip.endDate) === 1
+        ? quick.returning?.departure ? minute(quick.returning.departure) - 90 : 0
+        : Infinity;
+      const dayEndMin = Math.min(segment.dayEndMin, leave - offset * 1440, returnLimit);
       if (dayStartMin >= dayEndMin) continue;
       const last = result.at(-1);
       if (
@@ -175,7 +185,7 @@ function walk(plan: Plan, s: Window, day: number, order: Item[]) {
     if (endMin > s.dayEndMin) break;
     steps.push({ id, startMin, endMin, travelMin, waitMin: startMin - arrival });
     point = place.location;
-    time = endMin;
+    time = endMin + (plan.kit?.quickPlan ? 15 : 0);
   }
   return steps;
 }
@@ -183,7 +193,7 @@ function walk(plan: Plan, s: Window, day: number, order: Item[]) {
 function routeDays(plan: Plan, segment: Window, candidates: Item[]) {
   const pins = plan.kit?.pins ?? {};
   const byId = new Map(candidates.map((item) => [item.id, item]));
-  const places = candidates.map((i) => ({ ...i.place, id: i.id }));
+  const places = candidates.map((i) => ({ ...i.place, id: i.id, durationMin: i.place.durationMin + (plan.kit?.quickPlan ? 15 : 0) }));
   const result = OptimizeResult.parse(optimize({ ...segment, places }));
   if (!candidates.some((i) => pins[i.id])) {
     return result.days.map((d) => d.placeIds.map((id) => byId.get(id)!));

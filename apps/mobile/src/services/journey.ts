@@ -46,7 +46,18 @@ export const transferSchema = z.object({
   searchTo: z.string().trim().min(1).max(100).optional(),
 });
 export type TransferPoints = z.infer<typeof transferSchema>;
+const suggestedLegSchema = z.object({
+  mode: TransportMode, boarding: transferPoint.optional(), alighting: transferPoint.optional(),
+  searchFrom: z.string().max(100).optional(), searchTo: z.string().max(100).optional(),
+  reference: z.string().optional(), departure: HHMM.optional(), arrival: HHMM.optional(),
+  roadMinutes: z.number().positive().optional(), roadKm: z.number().positive().optional(),
+});
 export const kitSchema = z.object({
+  quickPlan: z.object({
+    suggestions: z.record(z.string(), suggestedLegSchema),
+    returning: suggestedLegSchema.optional(), roundTrip: z.boolean(),
+    preference: TransportMode.or(z.literal('auto')),
+  }).optional(),
   legs: z.record(z.string(), legSchema),
   // Boarding/drop-off details are local-only and not included in cloud/group exports.
   transferPoints: z.record(z.string(), transferSchema).optional(),
@@ -103,7 +114,7 @@ export function clock(value: number) {
   );
 }
 
-export function segmentsFor(trip: Trip) {
+export function segmentsFor(trip: Pick<Trip, "originName" | "origin" | "destinations" | "startDate">) {
   let day = 0;
   return trip.destinations.map((to, i) => {
     const from = trip.destinations[i - 1] ?? {

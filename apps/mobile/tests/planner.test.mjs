@@ -653,3 +653,66 @@ test('local boarding and arrival map points survive restart without entering clo
   expect(JSON.stringify(writes)).not.toContain('PRIVATE-MAPPED-BOARDING-POINT');
   expect(JSON.stringify(writes)).not.toContain('PRIVATE-ARRIVAL-POINT');
 });
+
+test('generated itinerary saves atomically and reserves unconfirmed arrival and return days', async () => {
+  const { trip: previous } = latest();
+  const first = { ...previous.destinations[0], id: randomUUID(), nights: 4 };
+  const trip = { ...previous, id: randomUUID(), destinations: [first] };
+  const { segmentsFor, emptyKit } = await import('../src/services/journey');
+  const segment = segmentsFor(trip)[0];
+  const kit = emptyKit();
+  kit.quickPlan = {
+    suggestions: { [segment.id]: { mode: 'bus', boarding: { name: 'Candidate bus terminal' } } },
+    returning: { mode: 'bus' }, roundTrip: true, preference: 'auto',
+  };
+  const place = localGuide(first.name)[0];
+  expect(await state().saveGenerated(trip, kit, [{ destinationId: first.id, place }])).toBe(true);
+  const restored = (await readPlans(await getCurrentUserId())).plans.find(p => p.trip.id === trip.id);
+  expect(restored.kit.quickPlan).toEqual(kit.quickPlan);
+  expect(dayStops(restored, 0)).toHaveLength(0);
+  expect(dayStops(restored, 4)).toHaveLength(0);
+  expect([1,2,3].flatMap(i => dayStops(restored, i)).map(s => s.item.place.name)).toContain(place.name);
+  expect(await state().saveGenerated(trip, kit, [])).toBe(false);
+  expect(state().plans.some(p => p.trip.id === previous.id)).toBe(true);
+});
+
+test('suggested reference train is labelled unverified and never fabricates live transport times', async () => {
+  const { preferredMode, suggestLeg, nearestTerminal, chooseSights, returnSegment, localityHint } = await import('../src/services/quickPlan');
+  const { segmentsFor } = await import('../src/services/journey');
+  const { trip } = latest();
+  const segment = segmentsFor(trip)[0];
+  expect(preferredMode(segment, 'auto')).toBe('train');
+  const reference = await suggestLeg(segment, 'auto');
+  expect(reference.suggestion.reference).toBe('12015');
+  expect(reference.leg.window).toContain('verify');
+  const back = returnSegment(trip);
+  expect(back.from.name).toBe(trip.destinations.at(-1).name);
+  expect(back.to.name).toBe(trip.originName);
+  expect(back.date).toBe(trip.endDate);
+  vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
+  const missing = await suggestLeg(segment, 'bus');
+  expect(missing.suggestion.mode).toBe('bus');
+  expect(missing.leg).toBeUndefined();
+  expect(missing.suggestion.departure).toBeUndefined();
+  expect(localityHint('NH44, Phagwara - 144411, PB, India')).toBe('Phagwara');
+  expect(localityHint('Unknown region')).toBeUndefined();
+  const near = segment.from.location;
+  expect(nearestTerminal([{name:'Police station', location:near}, {name:'Railway station',location:near}], near, 'train').name).toBe('Railway station');
+  const guide = localGuide(segment.to.name);
+  expect(chooseSights(segment.to, [{ ...guide[0], source: 'fixture' }, ...guide, guide[0]], 20)).toHaveLength(guide.length);
+});
+
+test('a same-day round trip leaves enough time to catch the reference return train', async () => {
+  const { trip: previous } = latest();
+  const first = { ...previous.destinations[0], id: randomUUID(), nights: 0 };
+  const trip = { ...previous, id: randomUUID(), endDate: previous.startDate, destinations: [first] };
+  const { emptyKit, segmentsFor } = await import('../src/services/journey');
+  const segment = segmentsFor(trip)[0];
+  const kit = emptyKit();
+  kit.legs[segment.id] = { mode: 'train', departure: '06:10', arrival: '10:35', efficiency: 15, price: 100 };
+  kit.quickPlan = { suggestions: { [segment.id]: { mode: 'train' } }, roundTrip: true, preference: 'auto', returning: { mode: 'train', departure: '17:35' } };
+  expect(await state().saveGenerated(trip, kit, localGuide(first.name).map(place => ({ destinationId: first.id, place })))).toBe(true);
+  const stops = dayStops(latest(), 0);
+  expect(stops.length).toBeGreaterThan(0);
+  expect(stops.every(s => s.startMin >= 710 && s.endMin <= 965)).toBe(true);
+});
