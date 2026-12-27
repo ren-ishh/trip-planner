@@ -196,13 +196,16 @@ export function Sheet({
   title,
   close,
   children,
+  fullHeight = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
+  fullHeight?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       close();
       return true;
@@ -216,14 +219,15 @@ export function Sheet({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <Pressable accessibilityLabel="Dismiss" style={StyleSheet.absoluteFill} onPress={close} />
-      <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 8) }]}>
+      <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 8) },
+        fullHeight && Platform.OS === 'web' && { height: '100%', maxHeight: '100%', borderRadius: 0 }]}>
         <View style={ui.between}>
           <Txt kind="headlineMd" style={ui.flex}>
             {title}
           </Txt>
           <IconButton plain name="close" label="Close" onPress={close} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={styles.sheetBody}>
           {children}
         </ScrollView>
       </View>

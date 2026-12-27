@@ -2,7 +2,7 @@ import { apiGet } from '@/services/api';
 import { z } from 'zod';
 import { MapCredits } from './DiscoveryStatus';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { LatLng } from '@trip/shared';
 import { matchCities, type City } from '@/services/guide';
 import { mapsPin } from '@/services/mapsLink';
@@ -113,7 +113,7 @@ export function CityPicker({
 
   const name = pinLabel ?? pin?.name ?? '';
   return (
-    <Sheet title={label} close={close}>
+    <Sheet title={label} close={close} fullHeight>
       {manual ? (
         <>
           <Txt kind="labelLg">Use your own coordinates</Txt>
@@ -147,7 +147,7 @@ export function CityPicker({
               setPinLabel(undefined);
               if (value.trim() !== key) setFound(undefined);
             }}
-            autoFocus
+            autoFocus={Platform.OS !== 'web'}
             maxLength={2000}
           />
           {pin ? (
