@@ -1,3 +1,6 @@
+import { MoveVisit } from '@/components/MoveVisit';
+import { dayContext } from '@/services/dayContext';
+import { RouteSketch } from '@/components/RouteSketch';
 import { RouteReview } from '@/components/RouteReview';
 import { travelEvents, minute } from '@/services/journey';
 import { directionsLink } from '@/services/itinerary';
@@ -5,7 +8,7 @@ import { openLink } from '@/components/TravelEditor';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { VisitEditor } from '@/components/VisitEditor';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { ActionButton } from '@/components/ActionButton';
 import { RemoveStop, TimelineDaySection } from '@/components/TimelineDaySection';
 import { usePlan } from '@/components/TripContext';
@@ -41,6 +44,8 @@ function Progress({ label, done, total }: { label: string; done: number; total: 
 
 export default function Timeline() {
   const plan = usePlan();
+  const { width } = useWindowDimensions();
+  const wide = Platform.OS === 'web' && width >= 1100;
   const { trip, items, summary } = plan;
   const { previous, undo, busy } = useTripStore();
   const [review, setReview] = useState(false);
@@ -53,6 +58,8 @@ export default function Timeline() {
       : Math.min(...items.map((i) => i.dayIndex), days.length);
   });
   const [editing, setEditing] = useState<string>();
+  const [moving, setMoving] = useState<string>();
+  const moved = items.find(i => i.id === moving);
   const edit = items.find((item) => item.id === editing);
   const [expanded, expand] = useState(false);
   const day = active >= days.length ? 0 : active;
@@ -126,8 +133,8 @@ export default function Timeline() {
       </View>
     );
   return (
-    <View style={ui.flex}>
-      <ScrollView contentContainerStyle={[ui.content, { paddingTop: 8, gap: 14 }]}>
+    <View style={[ui.flex,wide && {flexDirection:'row'}]}>
+      <ScrollView style={ui.flex} contentContainerStyle={[ui.content, { paddingTop: 8, gap: 14 }]}>
         {summary ? (
           <View style={[ui.row, { backgroundColor: c.successTint, borderRadius: 20, padding: 14 }]}>
             <Icon name="route" color={c.success} size={24} />
@@ -161,7 +168,7 @@ export default function Timeline() {
         )}
         {previous?.after === plan && (
           <View style={ui.between}>
-            <Txt kind="bodySm">Route applied</Txt>
+            <Txt kind="bodySm">{plan.kit?.orderEdited ? 'Manual order saved' : 'Route applied'}</Txt>
             <Tap disabled={busy} onPress={() => void undo(trip.id)}>
               <Txt kind="labelMd" style={ui.accent}>
                 Undo
@@ -178,7 +185,7 @@ export default function Timeline() {
             <Chip
               key={date}
               active={index === day}
-              label={'Day ' + (index + 1) + ' · ' + shortDate(date)}
+              label={'Day ' + (index + 1) + ' · ' + shortDate(date) + ' · ' + dayContext(plan,index).label}
               onPress={() => setActive(index)}
             />
           ))}
@@ -247,7 +254,7 @@ export default function Timeline() {
           <>
             <View style={ui.between}>
               <Txt kind="titleMd" style={ui.flex}>
-                {[...new Set(stops.map((stop) => stop.city))].join(' → ') || 'Travel day'}
+                {dayContext(plan,day).city || 'Travel day'} · {dayContext(plan,day).label}
               </Txt>
               <Txt kind="bodySm">
                 {pluralize(stops.length, 'stop')} ·{' '}
@@ -259,6 +266,7 @@ export default function Timeline() {
               date={days[day]}
               stops={stops}
               edit={setEditing}
+              move={setMoving}
             />
             {showEvents(stops.length)}
             <Txt kind="bodySm">
@@ -276,7 +284,12 @@ export default function Timeline() {
           </EmptyState>
         )}
       </ScrollView>
+      {wide && <ScrollView style={{width:'43%',borderLeftWidth:1,borderColor:c.borderSubtle}} contentContainerStyle={{padding:20,gap:12}}>
+        <Txt kind="titleMd">Day {day+1} · Route map</Txt>
+        <RouteSketch selectedDay={day} onDay={value=>setActive(value<0?0:value)} directions={point=>openLink(directionsLink(point))} />
+      </ScrollView>}
       {preview}
+      {moved && <MoveVisit item={moved} close={() => setMoving(undefined)} />}
       {edit && <VisitEditor item={edit} close={() => setEditing(undefined)} />}
     </View>
   );

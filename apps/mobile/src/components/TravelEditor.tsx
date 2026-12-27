@@ -1,3 +1,5 @@
+import { resolveMapsPin, shortMapsLink } from '@/services/resolveMapsLink';
+import { mapsPin } from '@/services/mapsLink';
 import { CityPicker, Coordinates, readPoint } from './Pickers';
 import { TravelTime } from './BookingDetails';
 import { distanceLabel, usePreferences } from '@/services/preferences';
@@ -453,13 +455,23 @@ export function NearbyEditor({
           : !stay && onRoute && leg.road
             ? pointAlong(leg.road.points, fraction)
             : s.to.location;
-      const { places } = await apiGet('/places/top', PlacesResponse, {
+      const term = name.trim();
+      const pin = mapsPin(term) ?? (shortMapsLink(term) ? await resolveMapsPin(term) : null);
+      if (pin) {
+        setName(pin.name || (stay ? 'Selected stay' : 'Selected meal stop'));
+        setLat(String(pin.lat));setLng(String(pin.lng));setResults([]);
+        setMessage('Pin imported. Review the name and coordinates, then save.');
+        return;
+      }
+      if (/^https?:/i.test(term)) { setMessage('Paste a full Google Maps pin or supported short link.'); return; }
+      const { places } = await apiGet(term ? '/places/search' : '/places/top', PlacesResponse, {
         ...center,
-        city: s.to.name,
+        ...(term ? { q: term.slice(0,100) } : { city: s.to.name }),
         kind,
       });
-      setResults(places);
-      if (!places.length) setMessage('No matches nearby. Enter a name below.');
+      const real = places.filter(p=>p.source === 'osm');
+      setResults(real);
+      if (!real.length) setMessage('No matches nearby. Enter a name below.');
     } catch {
       setMessage('Search unavailable. You can enter a booking manually.');
     } finally {
@@ -529,7 +541,7 @@ export function NearbyEditor({
         </>
       )}
       <ActionButton
-        label={stay ? 'Find nearby stays' : 'Find places to eat'}
+        label={name.trim() ? 'Find by name or map link' : stay ? 'Find nearby stays' : 'Find places to eat'}
         icon="search"
         onPress={find}
         disabled={!valid}
@@ -543,13 +555,13 @@ export function NearbyEditor({
       <View style={ui.row}>
         <Field
           style={ui.flex}
-          maxLength={100}
+          maxLength={2000}
           value={name}
-          onChangeText={setName}
-          placeholder={stay ? 'Hotel name' : 'Restaurant name'}
+          onChangeText={(v)=>{setName(v);setResults([]);}}
+          placeholder={stay ? 'Hotel name or Maps link' : 'Restaurant name or Maps link'}
         />
         <Tap
-          disabled={!name.trim() || !valid || (!!(lat || lng) && !point)}
+          disabled={!name.trim() || name.trim().length > 100 || /^https?:/i.test(name.trim()) || !!shortMapsLink(name) || !valid || (!!(lat || lng) && !point)}
           onPress={() => pick(name, point ?? undefined, existing?.osm)}
         >
           <Txt style={ui.accent}>Save</Txt>

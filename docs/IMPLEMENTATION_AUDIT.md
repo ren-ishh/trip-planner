@@ -35,3 +35,16 @@ Starting revision `906d976d5ed095bda115e4ace9c916734d070b48` (`feat/simple-trip-
 | Memory recap / social links | [TODO] | no recap or safe link extraction. |
 
 M1 first: retain one-step generation, improve macro/meso/micro clarity, manual order controls and geographic context. No shared-schema changes without a separate reviewed contract request. No production releases, new paid services, or native binary/OTA while validation is pending.
+
+## Foundation review
+
+Updated project specification, API documentation and current web storage behavior on PR #28. The shared core remains locked; optional wire hooks are a separate contract request, not required to render the existing local equivalents. Baseline tests/typecheck/lint/web export pass.
+
+## M1 review (source/bundle verification)
+
+- Manual destination reorder (drag handle and accessible arrow alternatives) keeps explicitly assigned nights with the city. Manual visit move previews same-city day/order, checks travel and hours/pins, records one-step undo, preserves arrangement during subsequent non-route edits. Exact pin/date checks are enforced. No new shared wire fields; optional `orderEdited` is local kit metadata.
+- Macro route/readiness and arrival/transfer/return day labels, directions on visit cards, desktop Timeline + day-map pane. Existing mobile layout, core typography and design tokens unchanged; no wholesale rail or wizard redesign.
+- Geographic map uses MapLibre GL JS 5.24.2 and MapLibre React Native 11.5.2, plus GeoJSON typings 7946.0.16. The existing route sketch remains available and automatically used if map style/connection/rendering fails. Map pins exclude Google Places API/fixture records. Data source: OpenFreeMap/OpenMapTiles/OSM through a bounded Worker proxy. No paid service or tile prefetch. Map style requests and proxy are not deployed by this branch.
+- Explicit short Google Maps expansion through restricted Worker redirects; full pins still work offline, camera-only/deceptive links remain rejected. Category-scoped named search for food/stays, exact pin import, no fake provider entries.
+- Verified 132 repository tests, workspace TypeScript, Expo lint, web export, Worker build, Android/iOS JS export. Browser at 390px and 1400px: generated trip, short-link response fixture, move/apply/undo, responsive timeline/map, MapLibre renderer/numbered markers with an isolated style fixture, offline sketch fallback; zero JS page errors or horizontal overflow. Real OpenFreeMap style and TileJSON were inspected separately. No claim of live Worker proxy or physical device verification.
+- **Release gate:** MapLibre native config plugin changes require compatible local Android/iOS binaries, not OTA to existing installed builds. Do not publish changes until Mac/emulator and actual provider basemap are verified. Native dependency and API review remain necessary; no deployment or main push.

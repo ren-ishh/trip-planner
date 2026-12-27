@@ -34,7 +34,7 @@ export function useDiscovery(
 ) {
   const [retry, setRetry] = useState(0);
   const q = query.trim().length > 1 ? query.trim() : '';
-  const kind = q ? undefined : category;
+  const kind = category;
   const recovery = useConnection((s) => s.recovery);
   const request = useMemo(
     () => ({ destinations, q, city, retry, recovery, kind }),
@@ -70,7 +70,7 @@ export function useDiscovery(
           publish(cached ?? [], cached?.length ? 'refreshing' : 'loading');
           try {
             const search = q.length >= 2;
-            const params = { ...d.location, ...(search ? { q } : { city: d.name, kind }) };
+            const params = { ...d.location, ...(search ? { q, kind } : { city: d.name, kind }) };
             // Spread requests for multi-city routes to respect the free provider quota.
             const slot = city ? 0 : destinations.indexOf(d);
             if (slot) await new Promise((resolve) => setTimeout(resolve, slot * 240));

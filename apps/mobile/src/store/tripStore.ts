@@ -8,7 +8,7 @@ import { getCurrentUserId } from '../services/identity';
 import * as db from '../storage/sqlite';
 import { BrowserStorageError } from '../storage/serializedDatabase';
 import { dayCount, diffDays } from '../utils/dateHelpers';
-import { PlanningConflict, optimizePlan, parsePlace, type Plan, type Stop } from './plan';
+import { PlanningConflict, optimizePlan, recalculatePlan, moveVisit, parsePlace, type Plan, type Stop } from './plan';
 
 type Progress = { id: string; done: boolean }[];
 type State = {
@@ -35,6 +35,7 @@ type State = {
   ) => Promise<boolean>;
   setStatus: (id: string, status: Trip['status']) => Promise<boolean>;
   toggle: (id: string, itemId: string) => Promise<boolean>;
+  reorderVisit: (id: string, itemId: string, day: number, position: number, expected: Plan) => Promise<boolean>;
   optimize: (id: string, expected?: Plan) => Promise<boolean>;
   previous?: { before: Plan; after: Plan };
   undo: (id: string) => Promise<boolean>;
@@ -149,7 +150,7 @@ export const useTripStore = create<State>((set, get) => {
           update.legs !== current.legs ||
           update.stays !== current.stays;
         const next = { ...plan, kit: kitSchema.parse(update) };
-        return plan.summary && changed ? optimizePlan(next) : next;
+        return plan.summary && changed ? recalculatePlan(next) : next;
       }),
     startWith: (destination, place) => set({ draft: { destination, place } }),
     save: (input, fromExplore) =>
@@ -181,11 +182,11 @@ export const useTripStore = create<State>((set, get) => {
         }
         const sameRoute = old && old.trip.startDate === trip.startDate && old.trip.endDate === trip.endDate &&
           JSON.stringify(segmentsFor(old.trip)) === JSON.stringify(segmentsFor(trip));
-        const kit = sameRoute || !old?.kit ? old?.kit : { ...old.kit, quickPlan: undefined };
+        const kit = sameRoute || !old?.kit ? old?.kit : { ...old.kit, quickPlan: undefined, orderEdited: undefined };
         const plan = { trip, items, summary: null, kit };
         if (old?.items.some((i) => old.kit?.pins?.[i.id] && !items.includes(i)))
           throw new PlanningConflict('Unpin visits in Timeline before removing their destination.');
-        await persist(old?.summary && items.length ? optimizePlan(plan) : plan, old);
+        await persist(old?.summary && items.length ? recalculatePlan(plan) : plan, old);
         if (seed && get().draft === seed) set({ draft: undefined });
       }),
     saveGenerated: (input, kit, selected, fromExplore) =>
@@ -278,7 +279,7 @@ export const useTripStore = create<State>((set, get) => {
         // Keep an existing route intact until the proposed changes are accepted.
         if (!existing && plan.summary) return { ...plan, items };
         const next = { ...plan, items, summary: null };
-        return plan.summary && existing && items.length ? optimizePlan(next) : next;
+        return plan.summary && existing && items.length ? recalculatePlan(next) : next;
       }),
     setStatus: (id, status) =>
       change(id, (plan) => {
@@ -337,7 +338,7 @@ export const useTripStore = create<State>((set, get) => {
           current.place.durationMin === minutes
         )
           return next;
-        return optimizePlan(next);
+        return recalculatePlan(next);
       }),
     toggle: (id, itemId) =>
       change(id, (plan) => ({
@@ -346,6 +347,14 @@ export const useTripStore = create<State>((set, get) => {
           i.id === itemId ? { ...i, visited: !i.visited, updatedAt: plan.trip.updatedAt } : i,
         ),
       })),
+    reorderVisit: (id, itemId, day, position, expected) =>
+      run(async () => {
+        const before = get().plans.find(p => p.trip.id === id);
+        if (!before || before !== expected) throw new PlanningConflict('Your trip changed. Review the move again.');
+        const after = moveVisit({ ...before, trip: { ...before.trip, updatedAt: new Date().toISOString() } }, itemId, day, position);
+        await persist(after, before);
+        set({ previous: { before, after } });
+      }),
     optimize: (id, expected) =>
       run(async () => {
         const before = get().plans.find((p) => p.trip.id === id);

@@ -1,3 +1,4 @@
+import { shortMapsLink } from '@/services/resolveMapsLink';
 import { RouteReview } from '@/components/RouteReview';
 import { haversineKm } from '@trip/optimizer';
 import { router } from 'expo-router';
@@ -38,7 +39,7 @@ export default function Places() {
   const [paging, setPaging] = useState({ key: "", page: 0 });
   const selecting = useRef(false);
   const city = trip.destinations.some((d) => d.id === destinationId) ? destinationId : undefined;
-  const link = /^https?:/i.test(input.trim());
+  const link = /^https?:/i.test(input.trim()) || !!shortMapsLink(input);
   const query = useDebouncedValue(link ? '' : input.trim().slice(0, 100), 330);
   const pageKey = JSON.stringify([city, filter, query]);
   const page = paging.key === pageKey ? paging.page : 0;
@@ -266,7 +267,7 @@ export default function Places() {
                 </Txt>
               </Tap>
             </View>
-            <Txt kind="bodySm">Add places you want to visit, then plan your route below. You can also paste a full Google Maps pin link in search.</Txt>
+            <Txt kind="bodySm">Add places you want to visit, then plan your route below. You can also paste a Google Maps pin link in search.</Txt>
             {filter !== 'Selected' && !!otherCities.length && (
               <View style={{ gap: 4 }}>
                 <Txt kind="labelMd">Looking beyond this trip?</Txt>

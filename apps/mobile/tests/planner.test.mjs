@@ -716,3 +716,45 @@ test('a same-day round trip leaves enough time to catch the reference return tra
   expect(stops.length).toBeGreaterThan(0);
   expect(stops.every(s => s.startMin >= 710 && s.endMin <= 965)).toBe(true);
 });
+
+test('manual visit order is previewed, saved, retained during edits and undoable', async () => {
+  const { trip } = latest();
+  const d = trip.destinations[0];
+  const places = localGuide(d.name).slice(0,2).map(place => ({...place, durationMin: 30, openingHours: null}));
+  for(const place of places) await state().select(trip.id,d.id,place);
+  await state().optimize(trip.id);
+  const before=latest();
+  const [a,b]=before.items;
+  const day=a.dayIndex;
+  const target=dayStops(before,day).filter(s=>s.item.destinationId===d.id && s.id!==b.id);
+  expect(await state().reorderVisit(trip.id,b.id,day,0,before)).toBe(true);
+  const arranged=latest();
+  expect(arranged.kit.orderEdited).toBe(true);
+  expect(dayStops(arranged,day).filter(s=>s.item.destinationId===d.id).map(s=>s.id)).toEqual([b.id,...target.map(s=>s.id)]);
+  expect(await state().undo(trip.id)).toBe(true);
+  expect(latest().items.map(i=>[i.id,i.dayIndex,i.position])).toEqual(before.items.map(i=>[i.id,i.dayIndex,i.position]));
+  expect(await state().reorderVisit(trip.id,b.id,day,0,latest())).toBe(true);
+  const current = latest();
+  expect(await state().setVisitLength(trip.id,b.id,35)).toBe(true);
+  expect(dayStops(latest(),day)[0].id).toBe(b.id);
+  const restored=(await readPlans(await getCurrentUserId())).plans.find(p=>p.trip.id===trip.id);
+  expect(restored.kit.orderEdited).toBe(true);
+  expect(dayStops(restored,day)[0].id).toBe(b.id);
+  expect(await state().reorderVisit(trip.id,b.id,day,0,current)).toBe(false); // stale preview
+});
+
+test('manual move refuses pinned visit or impossible location without altering the saved plan', async () => {
+  const { trip }=latest();
+  const dest=trip.destinations[0];
+  await state().select(trip.id,dest.id,{...localGuide(dest.name)[0],durationMin:30,openingHours:null});
+  await state().optimize(trip.id);
+  const item=latest().items[0];
+  const slot=dayStops(latest(),item.dayIndex)[0];
+  const date=trip.startDate; // route first destination, optimizer uses first day for one visit
+  const actualDate=(await import('../src/utils/dateHelpers')).addDays(date,item.dayIndex);
+  await state().editKit(trip.id,k=>({...k,pins:{[item.id]:{date:actualDate,start:slot.startMin}}}));
+  const before=latest();
+  expect(await state().reorderVisit(trip.id,item.id,item.dayIndex,0,before)).toBe(false);
+  expect(latest()).toBe(before);
+  expect(state().error).toContain('Pinned');
+});

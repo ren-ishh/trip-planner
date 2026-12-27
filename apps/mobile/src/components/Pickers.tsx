@@ -1,3 +1,4 @@
+import { resolveMapsPin, shortMapsLink } from '@/services/resolveMapsLink';
 import { apiGet } from '@/services/api';
 import { haversineKm } from '@trip/optimizer';
 import { isTransportPoint } from '@/services/transportPoints';
@@ -94,7 +95,18 @@ export function CityPicker({
   const point = readPoint(lat, lng);
   const key = query.trim();
   const isLink = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.|maps\.app\.goo\.gl|goo\.gl)/i.test(key);
-  const pin = isLink ? mapsPin(key) : null;
+  const [expanded,setExpanded] = useState<{ key: string; pin: NonNullable<ReturnType<typeof mapsPin>> }>();
+  const [resolving,setResolving] = useState(false);
+  const [linkError,setLinkError] = useState('');
+  const pin = isLink ? mapsPin(key) ?? (expanded?.key === key ? expanded.pin : null) : null;
+  const shortLink = shortMapsLink(key);
+  async function expandLink(){
+    if(resolving)return;
+    setResolving(true);setLinkError('');
+    try{const found=await resolveMapsPin(key);setExpanded({key,pin:found});}
+    catch(e){setLinkError(e instanceof Error?e.message:'Could not expand link.');}
+    finally{setResolving(false);}
+  }
   const matches = isLink || pointSearch ? [] : matchCities(key);
   const lookupReady = !manual && !isLink && key.length >= 3 && key.length <= 100;
   const [found, setFound] = useState<{
@@ -156,6 +168,7 @@ export function CityPicker({
             onChangeText={(value) => {
               setQuery(value);
               setPinLabel(undefined);
+              setExpanded(undefined);setLinkError('');
               if (value.trim() !== key) setFound(undefined);
             }}
             autoFocus={Platform.OS !== 'web' && !initialQuery}
@@ -182,10 +195,11 @@ export function CityPicker({
               />
             </>
           ) : isLink ? (
-            <Txt kind="bodySm">
-              Paste a full Google Maps link containing a pin’s coordinates. Short links and map
-              camera centers cannot identify a location; you can also enter coordinates below.
-            </Txt>
+            <>
+              <Txt kind="bodySm">Paste a full Google Maps pin or expand a supported short link. Camera centers alone do not identify a location.</Txt>
+              {shortLink && <ActionButton secondary label="Expand Google Maps link" loading={resolving} onPress={()=>void expandLink()} />}
+              {!!linkError && <Txt kind="bodySm" style={ui.accent}>{linkError}</Txt>}
+            </>
           ) : lookupReady ? (
             current ? (
               mapped.length ? (
