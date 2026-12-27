@@ -2,7 +2,7 @@ import { estimateNights, travelMinutes } from '@trip/optimizer';
 import type { LatLng } from '@trip/shared';
 import type { Stop } from '@/store/plan';
 
-export type City = { name: string; location: LatLng };
+export type City = { name: string; location: LatLng; region?: string };
 
 // Named entrances/schools can share a name in different towns. A changed
 // coordinate must not keep the old destination's places attached to it.
@@ -140,6 +140,17 @@ export function matchCities(value: string) {
 // suggestions. No invented reviews, live availability or provider attribution.
 type Entry = [string, number, number, number, 'Heritage' | 'Food' | 'Nature', string?, string?];
 const guide: Record<string, Entry[]> = {
+  // Real sights listed by Himachal Tourism:
+  // https://himachaltourism.gov.in/destination/shimla/
+  // Coordinates from mapped OSM/Geoapify search; times are visit estimates.
+  Shimla: [
+    ['The Ridge', 31.1048049, 77.1740262, 60, 'Nature'],
+    ['Christ Church', 31.1043094, 77.1760156, 40, 'Heritage'],
+    ['Jakhoo Temple', 31.1011207, 77.1839799, 90, 'Heritage'],
+    ['The Army Heritage Museum', 31.109506, 77.1591381, 90, 'Heritage'],
+    ['Himachal Pradesh State Museum', 31.1031447, 77.1508283, 90, 'Heritage'],
+    ['Kufri', 31.1006627, 77.2633837, 180, 'Nature'],
+  ],
   Jaipur: [
     ['Amber Fort', 26.9855, 75.8513, 120, 'Heritage'],
     ['Hawa Mahal', 26.9239, 75.8267, 60, 'Heritage'],

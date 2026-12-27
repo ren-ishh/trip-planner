@@ -21,6 +21,7 @@ type State = {
   draft?: { destination: Destination; place: Stop };
   startWith: (destination: Destination, place: Stop) => void;
   save: (trip: Omit<Trip, 'ownerId' | 'updatedAt'>, fromExplore?: string) => Promise<boolean>;
+  saveGenerated: (input: Omit<Trip, 'ownerId' | 'updatedAt'>, kit: Kit, selected: { destinationId: string; place: Stop }[], fromExplore?: string) => Promise<boolean>;
   editKit: (id: string, edit: (kit: Kit) => Kit) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   select: (id: string, destinationId: string, place: Stop) => Promise<boolean>;
@@ -178,10 +179,33 @@ export const useTripStore = create<State>((set, get) => {
             updatedAt: trip.updatedAt,
           });
         }
-        const plan = { trip, items, summary: null, kit: old?.kit };
+        const sameRoute = old && old.trip.startDate === trip.startDate && old.trip.endDate === trip.endDate &&
+          JSON.stringify(segmentsFor(old.trip)) === JSON.stringify(segmentsFor(trip));
+        const kit = sameRoute || !old?.kit ? old?.kit : { ...old.kit, quickPlan: undefined };
+        const plan = { trip, items, summary: null, kit };
         if (old?.items.some((i) => old.kit?.pins?.[i.id] && !items.includes(i)))
           throw new PlanningConflict('Unpin visits in Timeline before removing their destination.');
         await persist(old?.summary && items.length ? optimizePlan(plan) : plan, old);
+        if (seed && get().draft === seed) set({ draft: undefined });
+      }),
+    saveGenerated: (input, kit, selected, fromExplore) =>
+      run(async () => {
+        if (get().plans.some(p => p.trip.id === input.id)) throw new Error('Trip already exists');
+        const trip = Trip.parse({ ...input, ownerId: await getCurrentUserId(), updatedAt: new Date().toISOString() });
+        if (diffDays(trip.startDate, trip.endDate) !== trip.destinations.reduce((sum, d) => sum + d.nights, 0)) throw new Error('Invalid dates');
+        const draft = get().draft;
+        const seed = draft && draft.destination.id === fromExplore ? draft : undefined;
+        const choices = seed ? [{ destinationId: seed.destination.id, place: seed.place }, ...selected] : selected;
+        const seen = new Set<string>();
+        const items = choices.filter(({ destinationId, place }) => {
+          const key = destinationId + '/' + place.id;
+          if (seen.has(key) || !trip.destinations.some(d => d.id === destinationId)) return false;
+          seen.add(key); return true;
+        }).map(({ destinationId, place }, position) => ({
+          id: randomUUID(), tripId: trip.id, destinationId, place: parsePlace(place),
+          dayIndex: 0, position, visited: false, updatedAt: trip.updatedAt,
+        }));
+        await persist(optimizePlan({ trip, kit: kitSchema.parse(kit), items, summary: null }));
         if (seed && get().draft === seed) set({ draft: undefined });
       }),
     restoreCopy: (source) =>

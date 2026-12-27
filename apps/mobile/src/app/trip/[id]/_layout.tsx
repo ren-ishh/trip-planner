@@ -12,7 +12,7 @@ import { useTripStore } from '@/store/tripStore';
 import { shortRange } from '@/utils/dateHelpers';
 import { colors as c } from '@/theme/tokens';
 
-const TABS = ['Places', 'Timeline', 'Travel', 'Transport', 'Stays', 'Map'] as const;
+const TABS = ['Plan', 'Places', 'Timeline', 'Travel', 'Transport', 'Stays', 'Map'] as const;
 
 function ScrollableSegmentedTabs({
   active,
@@ -21,6 +21,7 @@ function ScrollableSegmentedTabs({
   active: number;
   select: (index: number) => void;
 }) {
+  if (active === 0) return null;
   return (
     <View
       style={{
@@ -174,6 +175,7 @@ export default function TripLayout() {
             />
           )}
         >
+          <Tabs.Screen name="plan" />
           <Tabs.Screen name="places" />
           <Tabs.Screen name="timeline" />
           <Tabs.Screen name="travel" />

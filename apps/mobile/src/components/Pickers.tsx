@@ -196,7 +196,7 @@ export function CityPicker({
                   {mapped.map((city) => (
                     <Tap
                       key={JSON.stringify([city.name, city.location])}
-                      onPress={() => pick({ name: city.name, location: city.location })}
+                      onPress={() => pick({ name: city.name, location: city.location, region: city.region })}
                       style={[ui.line, { gap: 3, paddingVertical: 10 }]}
                     >
                       <Txt kind="labelLg">{city.name}</Txt>
