@@ -53,7 +53,7 @@ const searchQuery = z.object({
 })
 const photoQuery = z.object({ ref: photoRef })
 const media = z.object({ photoUri: z.url({ protocol: /^https$/ }) })
-const worker = new Hono<{ Bindings: Env }>()
+const worker = new Hono<{ Bindings: Env & { GOOGLE_PLACES_API_KEY?: string } }>()
 const noStore = { 'Cache-Control': 'private, no-store' }
 
 const errorBody = (code: string, message: string) => ApiError.parse({ error: { code, message } })
@@ -102,7 +102,7 @@ worker.get('/search', async (c) => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Goog-Api-Key': c.env.GOOGLE_PLACES_API_KEY,
+        'X-Goog-Api-Key': c.env.GOOGLE_PLACES_API_KEY ?? '',
         'X-Goog-FieldMask': mask,
       },
       body: JSON.stringify({ textQuery: q, pageSize: 20, ...(pageToken ? { pageToken } : {}) }),
@@ -149,7 +149,7 @@ worker.get('/photo', async (c) => {
   try {
     const resource = query.data.ref.split('/').map(encodeURIComponent).join('/')
     const response = await safeFetch(api + '/' + resource + '/media?maxWidthPx=640&skipHttpRedirect=true', {
-      headers: { 'X-Goog-Api-Key': c.env.GOOGLE_PLACES_API_KEY },
+      headers: { 'X-Goog-Api-Key': c.env.GOOGLE_PLACES_API_KEY ?? '' },
     })
     if (!response.ok) throw new Error('Photo reference is no longer valid')
     const target = new URL(media.parse(await response.json()).photoUri)
