@@ -17,6 +17,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { glassSurface } from './GlassSurface';
 import {
   colors as c,
   hairlineCard,
@@ -267,7 +268,7 @@ export const ui = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
     paddingHorizontal: 20,
-    backgroundColor: c.canvas,
+    ...glassSurface,
     borderTopWidth: 1,
     borderColor: c.borderSubtle,
   },
@@ -294,7 +295,7 @@ const styles = StyleSheet.create({
   },
   dot: { height: 6, width: 6, borderRadius: 3 },
   chipHit: { alignItems: 'center' },
-  chip: { ...hairlineCard, borderRadius: radius.full, paddingHorizontal: 15, paddingVertical: 9 },
+  chip: { ...hairlineCard, backgroundColor: c.surfaceTranslucent, borderRadius: radius.full, paddingHorizontal: 15, paddingVertical: 9 },
   active: { backgroundColor: c.primary, borderColor: c.primary },
   empty: { paddingVertical: 32, paddingHorizontal: 14, alignItems: 'center', gap: 10 },
   center: { textAlign: 'center' },
