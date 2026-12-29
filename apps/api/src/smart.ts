@@ -17,7 +17,7 @@ smart.get('/weather',async c=>{
   const url=new URL('https://api.open-meteo.com/v1/forecast')
   url.search=new URLSearchParams({latitude:String(q.data.lat),longitude:String(q.data.lng),daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',timezone:'auto',forecast_days:'7'}).toString()
   try{
-    const r=await fetch(url,{signal:AbortSignal.timeout(7000),redirect:'error'})
+    const r=await fetch(url.toString(),{signal:AbortSignal.timeout(7000),redirect:'error'})
     if(!r.ok)throw Error()
     const d=daily.parse((await r.json() as {daily:unknown}).daily)
     c.header('Cache-Control','public, max-age=900')
@@ -30,7 +30,7 @@ smart.get('/video-title',async c=>{
   const url=new URL('https://www.youtube.com/oembed')
   url.search=new URLSearchParams({url:'https://www.youtube.com/watch?v='+id,format:'json'}).toString()
   try{
-    const r=await fetch(url,{signal:AbortSignal.timeout(7000),redirect:'error'})
+    const r=await fetch(url.toString(),{signal:AbortSignal.timeout(7000),redirect:'error'})
     if(!r.ok)throw Error()
     return c.json(quote.parse(await r.json()))
   }catch{return c.json({error:{code:'VIDEO_UNAVAILABLE',message:'Public video title unavailable'}},503)}
