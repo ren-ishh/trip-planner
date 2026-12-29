@@ -5,6 +5,8 @@ export default defineConfig(({ mode }) => ({
   worker: {
     name: 'api',
     compatibilityDate: '2026-10-06',
+    // Keep the existing runtime date but opt in to fail-closed fetch redirects.
+    compatibilityFlags: ['fetch_redirect_error'],
     entrypoint,
     env: {
       // Declare bindings here with `import { bindings, defineConfig } from 'cf/config'`.
