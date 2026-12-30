@@ -20,5 +20,5 @@ test('video title accepts only plain video IDs and requests official fixed origi
  expect(f).not.toHaveBeenCalled();
  const r=await app.request('https://api.test/smart/video-title?id=ABCDEFGHIJK');
  expect(await r.json()).toEqual({title:'Visit Jaipur'});
- expect(f.mock.calls[0][0].origin).toBe('https://www.youtube.com');
+ expect(new URL(String(f.mock.calls[0][0])).origin).toBe('https://www.youtube.com');
 });
